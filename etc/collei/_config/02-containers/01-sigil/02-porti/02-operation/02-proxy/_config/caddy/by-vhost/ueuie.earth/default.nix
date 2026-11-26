@@ -11,7 +11,7 @@ in let
   serverDomain = "ueuie.earth";
   serverOrigin = url.mkDefaultOrigin "https" serverDomain;
 in let
-  notesPackage = pkgs.notes serverOrigin;
+  notesPackage = pkgs.notes.override {site = serverOrigin;};
 in {
   services.caddy = {
     inherit (notesPackage.caddy) extraConfig;

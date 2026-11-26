@@ -8,7 +8,7 @@ in let
   serverDomain = "mqlrkzhjt3yk27vtes7r5r3u4tczj6vxhckg3m7rhuvhyxm22hu325id.onion";
   serverOrigin = url.mkDefaultOrigin "http" serverDomain;
 in let
-  notesPackage = pkgs.notes serverOrigin;
+  notesPackage = pkgs.notes.override {site = serverOrigin;};
 in {
   services.caddy = {
     inherit (notesPackage.caddy) extraConfig;
