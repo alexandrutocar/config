@@ -102,7 +102,7 @@ in {
             "/proxy.pac" = let
               pac = pkgs.writeText "proxy.pac" ''
                 function FindProxyForURL(url, host) {
-                  if (dnsDomainIs(host, ".uni-bonn.de")) return "HTTPS ${serverName}:8443";
+                  if (dnsDomainIs(host, ".uni-bonn.de") || host === "altklausuren.fachschaft.info") return "HTTPS ${serverName}:8443";
                   return "DIRECT";
                 }
               '';

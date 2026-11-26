@@ -1,6 +1,7 @@
 {
   config,
   sigil,
+  pkgs,
   lib,
   ...
 }: let
@@ -34,8 +35,21 @@ in {
         ];
 
         Upstream = [
-          ''socks5 localhost:1080 ".uni-bonn.de"''
+          ''socks5 localhost:1080''
         ];
+
+        Filter = pkgs.writeTextFile {
+          name = "filters";
+          text = ''
+            uni-bonn\.de$
+            ^uni-bonn\.sciebo\.de$
+            ^altklausuren\.fachschaft\.info$
+          '';
+        };
+
+        FilterExtended = true;
+
+        FilterDefaultDeny = true;
       };
     };
   };
