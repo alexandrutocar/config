@@ -1,0 +1,650 @@
+From b0d846fd1e4aca026b19f212cc56af3a2e3bcd76 Mon Sep 17 00:00:00 2001
+From: Alexandru Tocar <alexandru.tocar@outlook.com>
+Date: Sat, 28 Nov 2026 20:58:42 +0000
+Subject: [PATCH 1/6] fix(servers): build Subsonic credential from the
+ authenticated username
+
+The Navidrome login built the Subsonic credential from the username typed
+into the form, while the stored username comes from the server response.
+Stream and cover art URLs embed the credential as-is, so a typed name that
+differs from the stored one (case, or a login that ignores the typed name)
+produced URLs with the wrong user. Use the username Navidrome returns.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/renderer/api/navidrome/navidrome-controller.ts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/renderer/api/navidrome/navidrome-controller.ts b/src/renderer/api/navidrome/navidrome-controller.ts
+index c124ab9..0e014a4 100644
+--- a/src/renderer/api/navidrome/navidrome-controller.ts
++++ b/src/renderer/api/navidrome/navidrome-controller.ts
+@@ -163,7 +163,7 @@ export const NavidromeController: InternalControllerEndpoint = {
+         }
+ 
+         return {
+-            credential: `u=${body.username}&s=${res.body.data.subsonicSalt}&t=${res.body.data.subsonicToken}`,
++            credential: `u=${res.body.data.username}&s=${res.body.data.subsonicSalt}&t=${res.body.data.subsonicToken}`,
+             isAdmin: Boolean(res.body.data.isAdmin),
+             ndCredential: res.body.data.token,
+             userId: res.body.data.id,
+-- 
+2.43.0
+
+
+From d4f1bf0944d76cba88273a837135936d3419c202 Mon Sep 17 00:00:00 2001
+From: Alexandru Tocar <alexandru.tocar@outlook.com>
+Date: Sat, 28 Nov 2026 20:59:43 +0000
+Subject: [PATCH 2/6] feat(servers): add external auth settings
+
+Add EXTERNAL_AUTH and EXTERNAL_AUTH_LOGOUT_URL to settings.js (and the
+Docker image defaults). EXTERNAL_AUTH marks a deployment where an SSO
+reverse proxy vouches for the user to Navidrome. It only takes effect in
+the web build with SERVER_LOCK, and the locked login screen rejects it for
+server types other than Navidrome.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ Dockerfile                                            |  1 +
+ settings.js.template                                  |  2 ++
+ .../action-required/utils/window-properties.tsx       | 11 +++++++++++
+ src/renderer/features/login/routes/login-route.tsx    |  8 ++++++++
+ src/renderer/global.d.ts                              |  2 ++
+ 5 files changed, 24 insertions(+)
+
+diff --git a/Dockerfile b/Dockerfile
+index 512044c..39aa03d 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -23,6 +23,7 @@ COPY --chown=nginx:nginx ng.conf.template /etc/nginx/templates/default.conf.temp
+ 
+ ENV SERVER_LOCK=false SERVER_NAME="" SERVER_TYPE="" SERVER_URL="" REMOTE_URL=""
+ ENV LEGACY_AUTHENTICATION="" ANALYTICS_DISABLED="" PUBLIC_PATH="/"
++ENV EXTERNAL_AUTH="" EXTERNAL_AUTH_LOGOUT_URL=""
+ 
+ EXPOSE 9180
+ CMD ["nginx", "-g", "daemon off;"]
+diff --git a/settings.js.template b/settings.js.template
+index ce83076..25cbf5b 100644
+--- a/settings.js.template
++++ b/settings.js.template
+@@ -7,6 +7,8 @@ window.SERVER_TYPE = "${SERVER_TYPE}";
+ window.SERVER_LOCK = "${SERVER_LOCK}";
+ window.LEGACY_AUTHENTICATION = "${LEGACY_AUTHENTICATION}";
+ window.ANALYTICS_DISABLED = "${ANALYTICS_DISABLED}";
++window.EXTERNAL_AUTH = "${EXTERNAL_AUTH}";
++window.EXTERNAL_AUTH_LOGOUT_URL = "${EXTERNAL_AUTH_LOGOUT_URL}";
+ 
+ window.FS_GENERAL_ACCENT = "${FS_GENERAL_ACCENT}";
+ window.FS_GENERAL_ALBUM_BACKGROUND = "${FS_GENERAL_ALBUM_BACKGROUND}";
+diff --git a/src/renderer/features/action-required/utils/window-properties.tsx b/src/renderer/features/action-required/utils/window-properties.tsx
+index a343820..e789df4 100644
+--- a/src/renderer/features/action-required/utils/window-properties.tsx
++++ b/src/renderer/features/action-required/utils/window-properties.tsx
+@@ -1,4 +1,15 @@
++import isElectron from 'is-electron';
++
+ export const isLegacyAuth = () =>
+     window.LEGACY_AUTHENTICATION === true || window.LEGACY_AUTHENTICATION === 'true';
+ 
+ export const isServerLock = () => window.SERVER_LOCK === true || window.SERVER_LOCK === 'true';
++
++// Login is delegated to an SSO reverse proxy that vouches for the user to the server.
++// Requires the locked server. Web only: the desktop app has no browser session with the proxy.
++export const isExternalAuth = () =>
++    !isElectron() &&
++    isServerLock() &&
++    (window.EXTERNAL_AUTH === true || window.EXTERNAL_AUTH === 'true');
++
++export const getExternalAuthLogoutUrl = () => window.EXTERNAL_AUTH_LOGOUT_URL?.trim() || null;
+diff --git a/src/renderer/features/login/routes/login-route.tsx b/src/renderer/features/login/routes/login-route.tsx
+index 0826a9d..afe3112 100644
+--- a/src/renderer/features/login/routes/login-route.tsx
++++ b/src/renderer/features/login/routes/login-route.tsx
+@@ -11,6 +11,7 @@ import {
+     normalizeServerUrl,
+ } from '/@/renderer/features/action-required/utils/server-lock';
+ import {
++    isExternalAuth,
+     isLegacyAuth,
+     isServerLock,
+ } from '/@/renderer/features/action-required/utils/window-properties';
+@@ -76,6 +77,7 @@ const LoginRoute = () => {
+     const serverUrl = window.SERVER_URL || '';
+     const remoteUrl = window.REMOTE_URL || '';
+     const legacyAuth = serverLock && isLegacyAuth();
++    const externalAuth = isExternalAuth();
+ 
+     const config = [
+         {
+@@ -103,6 +105,12 @@ const LoginRoute = () => {
+             key: 'REMOTE_URL',
+             value: remoteUrl,
+         },
++        {
++            // External auth relies on Navidrome's /auth/login honouring the proxy's user header
++            isValid: !externalAuth || serverType === ServerType.NAVIDROME,
++            key: 'EXTERNAL_AUTH',
++            value: externalAuth,
++        },
+     ];
+ 
+     const form = useForm({
+diff --git a/src/renderer/global.d.ts b/src/renderer/global.d.ts
+index 01f0e79..af5ac61 100644
+--- a/src/renderer/global.d.ts
++++ b/src/renderer/global.d.ts
+@@ -1,6 +1,8 @@
+ declare global {
+     interface Window {
+         ANALYTICS_DISABLED?: boolean | string;
++        EXTERNAL_AUTH?: boolean | string;
++        EXTERNAL_AUTH_LOGOUT_URL?: string;
+         FS_AUTO_DJ_ALBUM_STRATEGY?: string;
+         FS_AUTO_DJ_ALLOW_DUPLICATES?: string;
+         FS_AUTO_DJ_ENABLED?: string;
+-- 
+2.43.0
+
+
+From 577af4e4536886a3bb554aef9ed6ff1683d7aa81 Mon Sep 17 00:00:00 2001
+From: Alexandru Tocar <alexandru.tocar@outlook.com>
+Date: Sat, 28 Nov 2026 21:01:21 +0000
+Subject: [PATCH 3/6] feat(servers): log in automatically with external auth
+
+With EXTERNAL_AUTH the locked login screen signs in without a form: it
+calls the login endpoint with empty credentials, and the SSO reverse proxy
+identifies the user to Navidrome. It tries once on mount and offers a retry
+button on failure, so a missing proxy header cannot cause a request loop.
+The form submit handler is extracted as signIn so both paths share it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../components/external-auth-sign-in.tsx      | 57 +++++++++++++++++++
+ .../features/login/routes/login-route.tsx     | 36 ++++++++++--
+ 2 files changed, 88 insertions(+), 5 deletions(-)
+ create mode 100644 src/renderer/features/login/components/external-auth-sign-in.tsx
+
+diff --git a/src/renderer/features/login/components/external-auth-sign-in.tsx b/src/renderer/features/login/components/external-auth-sign-in.tsx
+new file mode 100644
+index 0000000..4178d13
+--- /dev/null
++++ b/src/renderer/features/login/components/external-auth-sign-in.tsx
+@@ -0,0 +1,57 @@
++import { useCallback, useEffect, useRef, useState } from 'react';
++import { useTranslation } from 'react-i18next';
++
++import { useAuthStore } from '/@/renderer/store';
++import { Button } from '/@/shared/components/button/button';
++import { Spinner } from '/@/shared/components/spinner/spinner';
++import { Stack } from '/@/shared/components/stack/stack';
++import { Text } from '/@/shared/components/text/text';
++
++interface ExternalAuthSignInProps {
++    onSignIn: () => Promise<unknown>;
++}
++
++// Signs in without a form: the SSO reverse proxy identifies the user to the server, so no
++// credentials are sent. Tries once on mount, then only when the user asks to retry.
++export const ExternalAuthSignIn = ({ onSignIn }: ExternalAuthSignInProps) => {
++    const { t } = useTranslation();
++    const [failed, setFailed] = useState(false);
++    const attempted = useRef(false);
++
++    const attempt = useCallback(async () => {
++        await onSignIn();
++
++        // On success the login route navigates away; no current server means it failed
++        if (!useAuthStore.getState().currentServer) {
++            setFailed(true);
++        }
++    }, [onSignIn]);
++
++    useEffect(() => {
++        if (attempted.current) return;
++        attempted.current = true;
++        attempt();
++    }, [attempt]);
++
++    const handleRetry = () => {
++        setFailed(false);
++        attempt();
++    };
++
++    if (!failed) {
++        return (
++            <Stack align="center" gap="md">
++                <Spinner />
++            </Stack>
++        );
++    }
++
++    return (
++        <Stack align="center" gap="md">
++            <Text fw={500}>{t('error.authenticationFailed')}</Text>
++            <Button fullWidth onClick={handleRetry} variant="filled">
++                {t('common.retry')}
++            </Button>
++        </Stack>
++    );
++};
+diff --git a/src/renderer/features/login/routes/login-route.tsx b/src/renderer/features/login/routes/login-route.tsx
+index afe3112..5357a98 100644
+--- a/src/renderer/features/login/routes/login-route.tsx
++++ b/src/renderer/features/login/routes/login-route.tsx
+@@ -15,6 +15,7 @@ import {
+     isLegacyAuth,
+     isServerLock,
+ } from '/@/renderer/features/action-required/utils/window-properties';
++import { ExternalAuthSignIn } from '/@/renderer/features/login/components/external-auth-sign-in';
+ import JellyfinIcon from '/@/renderer/features/servers/assets/jellyfin.png';
+ import NavidromeIcon from '/@/renderer/features/servers/assets/navidrome.png';
+ import SubsonicIcon from '/@/renderer/features/servers/assets/opensubsonic.png';
+@@ -201,7 +202,7 @@ const LoginRoute = () => {
+         );
+     }
+ 
+-    const handleSubmit = form.onSubmit(async (values) => {
++    const signIn = async (values: { password: string; username: string }) => {
+         const authFunction = api.controller.authenticate;
+ 
+         if (!authFunction) {
+@@ -279,9 +280,11 @@ const LoginRoute = () => {
+                 });
+             }
+ 
+-            toast.success({
+-                message: t('form.addServer.success'),
+-            });
++            if (!externalAuth) {
++                toast.success({
++                    message: t('form.addServer.success'),
++                });
++            }
+ 
+             if (localSettings && values.password) {
+                 const saved = await localSettings.passwordSet(values.password, serverId);
+@@ -299,12 +302,35 @@ const LoginRoute = () => {
+         }
+ 
+         return setIsLoading(false);
+-    });
++    };
++
++    const handleSubmit = form.onSubmit(signIn);
+ 
+     const isSubmitDisabled = !showQuickConnect && (!form.values.username || !form.values.password);
+     const serverIcon = SERVER_ICONS[serverType as ServerType];
+     const serverDisplayName = SERVER_NAMES[serverType as ServerType];
+ 
++    if (externalAuth) {
++        return (
++            <AnimatedPage>
++                <PageHeader />
++                <Center style={{ height: '100%', width: '100vw' }}>
++                    <Paper p="xl" style={{ maxWidth: '400px', width: '100%' }}>
++                        <Stack align="center" gap="xl">
++                            <img alt={serverDisplayName} height="80" src={serverIcon} width="80" />
++                            <Text fw={600} size="xl">
++                                {serverName || serverDisplayName}
++                            </Text>
++                            <ExternalAuthSignIn
++                                onSignIn={() => signIn({ password: '', username: '' })}
++                            />
++                        </Stack>
++                    </Paper>
++                </Center>
++            </AnimatedPage>
++        );
++    }
++
+     return (
+         <AnimatedPage>
+             <PageHeader />
+-- 
+2.43.0
+
+
+From 15fd40f6f96acb814b097c09c0c85b9bef830eb8 Mon Sep 17 00:00:00 2001
+From: Alexandru Tocar <alexandru.tocar@outlook.com>
+Date: Sat, 28 Nov 2026 21:02:09 +0000
+Subject: [PATCH 4/6] feat(servers): re-login silently with external auth
+
+When Navidrome rejects an expired session token, the web build logged the
+user out. The 401 handler already has a serialized silent re-login, but
+only for desktop servers with a saved password. Move the 'can we re-login
+and with which password' decision to api/external-auth.ts and allow it for
+external auth with an empty password. Serialization matters there: Navidrome
+rate-limits /auth/login and the 429 path wipes the server credentials.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/renderer/api/external-auth.ts           | 19 +++++++++++++++++++
+ src/renderer/api/navidrome/navidrome-api.ts |  9 +++------
+ 2 files changed, 22 insertions(+), 6 deletions(-)
+ create mode 100644 src/renderer/api/external-auth.ts
+
+diff --git a/src/renderer/api/external-auth.ts b/src/renderer/api/external-auth.ts
+new file mode 100644
+index 0000000..53d8276
+--- /dev/null
++++ b/src/renderer/api/external-auth.ts
+@@ -0,0 +1,19 @@
++import isElectron from 'is-electron';
++
++import { isExternalAuth } from '/@/renderer/features/action-required/utils/window-properties';
++import { ServerListItem } from '/@/shared/types/domain-types';
++
++const localSettings = isElectron() ? window.api.localSettings : null;
++
++// Whether an expired session token can be renewed without asking the user: with a saved
++// password (desktop), or with external auth, where the SSO proxy identifies the user.
++export const canRelogin = (server: ServerListItem) =>
++    isExternalAuth() || Boolean(localSettings && server.savePassword);
++
++// Password for that silent re-login, or null when none is available. External auth sends an
++// empty password: the server ignores body credentials when the proxy vouches for the user.
++export const getReloginPassword = async (server: ServerListItem): Promise<null | string> => {
++    if (isExternalAuth()) return '';
++    if (localSettings && server.savePassword) return localSettings.passwordGet(server.id);
++    return null;
++};
+diff --git a/src/renderer/api/navidrome/navidrome-api.ts b/src/renderer/api/navidrome/navidrome-api.ts
+index 5280f24..6e87b98 100644
+--- a/src/renderer/api/navidrome/navidrome-api.ts
++++ b/src/renderer/api/navidrome/navidrome-api.ts
+@@ -1,11 +1,11 @@
+ import { initClient, initContract } from '@ts-rest/core';
+ import axios, { AxiosError, AxiosResponse, isAxiosError, Method } from 'axios';
+-import isElectron from 'is-electron';
+ import debounce from 'lodash/debounce';
+ import omitBy from 'lodash/omitBy';
+ import qs from 'qs';
+ 
+ import i18n from '/@/i18n/i18n';
++import { canRelogin, getReloginPassword } from '/@/renderer/api/external-auth';
+ import { validateResponse } from '/@/renderer/api/response-validation';
+ import { authenticationFailure } from '/@/renderer/api/utils';
+ import { useAuthStore } from '/@/renderer/store';
+@@ -16,8 +16,6 @@ import { resultWithHeaders } from '/@/shared/api/utils';
+ import { toast } from '/@/shared/components/toast/toast';
+ import { ServerListItemWithCredential } from '/@/shared/types/domain-types';
+ 
+-const localSettings = isElectron() ? window.api.localSettings : null;
+-
+ const c = initContract();
+ 
+ export const contract = c.router({
+@@ -375,9 +373,8 @@ axiosClient.interceptors.response.use(
+         if (error.response && error.response.status === 401) {
+             const currentServer = useAuthStore.getState().currentServer;
+ 
+-            if (localSettings && currentServer?.savePassword) {
+-                return localSettings
+-                    .passwordGet(currentServer.id)
++            if (currentServer && canRelogin(currentServer)) {
++                return getReloginPassword(currentServer)
+                     .then(async (password: null | string) => {
+                         authSuccess = false;
+ 
+-- 
+2.43.0
+
+
+From 1e39b73e978e1a31eb8c2ed9a5384187d77a1d83 Mon Sep 17 00:00:00 2001
+From: Alexandru Tocar <alexandru.tocar@outlook.com>
+Date: Sat, 28 Nov 2026 21:03:04 +0000
+Subject: [PATCH 5/6] feat(servers): reload through the SSO provider when its
+ session expires
+
+When the SSO proxy's session ends, gated requests are redirected to the
+identity provider on another origin. The browser blocks the response and
+axios reports a network error, so Feishin kept failing until a manual
+reload. With external auth, a network error now triggers a debounced probe
+of the app root that does not follow redirects; a redirect means the
+session ended, so the page reloads through the provider and comes back.
+A real network problem keeps the existing error handling.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/renderer/api/external-auth.ts           | 31 +++++++++++++++++++++
+ src/renderer/api/navidrome/navidrome-api.ts |  7 ++++-
+ src/renderer/api/subsonic/subsonic-api.ts   |  2 ++
+ 3 files changed, 39 insertions(+), 1 deletion(-)
+
+diff --git a/src/renderer/api/external-auth.ts b/src/renderer/api/external-auth.ts
+index 53d8276..1322c50 100644
+--- a/src/renderer/api/external-auth.ts
++++ b/src/renderer/api/external-auth.ts
+@@ -1,10 +1,41 @@
+ import isElectron from 'is-electron';
++import debounce from 'lodash/debounce';
+ 
+ import { isExternalAuth } from '/@/renderer/features/action-required/utils/window-properties';
++import { logger } from '/@/renderer/utils/logger';
+ import { ServerListItem } from '/@/shared/types/domain-types';
+ 
+ const localSettings = isElectron() ? window.api.localSettings : null;
+ 
++const SESSION_CHECK_DELAY_MS = 500;
++let isReloading = false;
++
++// When the SSO session ends, the proxy redirects gated requests to the identity provider on
++// another origin, which the browser reports as a network error. Probe the app itself without
++// following redirects: a redirect means the session ended, so reload through the provider.
++// Anything else is a real network problem, left to the normal error handling.
++export const checkExternalSession = debounce(async () => {
++    if (!isExternalAuth() || isReloading) return;
++
++    try {
++        // Hash routing keeps the app root in the pathname
++        const response = await fetch(new URL('./', window.location.href), {
++            cache: 'no-store',
++            credentials: 'same-origin',
++            redirect: 'manual',
++        });
++
++        if (response.type === 'opaqueredirect') {
++            isReloading = true;
++            logger.info('External auth session expired, reloading through the SSO provider');
++            window.location.reload();
++        }
++    } catch (error) {
++        // Offline or server unreachable: not a session problem
++        logger.debug('External auth session check failed', { error });
++    }
++}, SESSION_CHECK_DELAY_MS);
++
+ // Whether an expired session token can be renewed without asking the user: with a saved
+ // password (desktop), or with external auth, where the SSO proxy identifies the user.
+ export const canRelogin = (server: ServerListItem) =>
+diff --git a/src/renderer/api/navidrome/navidrome-api.ts b/src/renderer/api/navidrome/navidrome-api.ts
+index 6e87b98..a13cd95 100644
+--- a/src/renderer/api/navidrome/navidrome-api.ts
++++ b/src/renderer/api/navidrome/navidrome-api.ts
+@@ -5,7 +5,11 @@ import omitBy from 'lodash/omitBy';
+ import qs from 'qs';
+ 
+ import i18n from '/@/i18n/i18n';
+-import { canRelogin, getReloginPassword } from '/@/renderer/api/external-auth';
++import {
++    canRelogin,
++    checkExternalSession,
++    getReloginPassword,
++} from '/@/renderer/api/external-auth';
+ import { validateResponse } from '/@/renderer/api/response-validation';
+ import { authenticationFailure } from '/@/renderer/api/utils';
+ import { useAuthStore } from '/@/renderer/store';
+@@ -522,6 +526,7 @@ export const ndApiClient = (args: {
+             } catch (e: any | AxiosError | Error) {
+                 if (isAxiosError(e)) {
+                     if (e.code === 'ERR_NETWORK') {
++                        checkExternalSession();
+                         throw new Error(i18n.t('error.networkError') as string);
+                     }
+ 
+diff --git a/src/renderer/api/subsonic/subsonic-api.ts b/src/renderer/api/subsonic/subsonic-api.ts
+index c3f3efa..30b0623 100644
+--- a/src/renderer/api/subsonic/subsonic-api.ts
++++ b/src/renderer/api/subsonic/subsonic-api.ts
+@@ -4,6 +4,7 @@ import qs from 'qs';
+ import { z } from 'zod';
+ 
+ import i18n from '/@/i18n/i18n';
++import { checkExternalSession } from '/@/renderer/api/external-auth';
+ import { validateResponse } from '/@/renderer/api/response-validation';
+ import { authenticationFailure } from '/@/renderer/api/utils';
+ import { useAuthStore } from '/@/renderer/store';
+@@ -586,6 +587,7 @@ export const ssApiClient = (args: {
+             } catch (e: any | AxiosError | Error) {
+                 if (isAxiosError(e)) {
+                     if (e.code === 'ERR_NETWORK') {
++                        checkExternalSession();
+                         throw new Error(i18n.t('error.networkError') as string);
+                     }
+ 
+-- 
+2.43.0
+
+
+From f3a67a6636fd512c58b7c434a73d0d5ecac16855 Mon Sep 17 00:00:00 2001
+From: Alexandru Tocar <alexandru.tocar@outlook.com>
+Date: Sat, 28 Nov 2026 21:04:05 +0000
+Subject: [PATCH 6/6] feat(servers): end the SSO session on logout with
+ external auth
+
+A locked server has no Logout item, and with automatic login a local logout
+would only sign in again. With external auth and EXTERNAL_AUTH_LOGOUT_URL
+set, show Logout: it clears the local credentials as usual, then navigates
+to the logout URL to end the SSO session. Automatic login is suppressed
+while the page leaves, so it cannot store a fresh session that the next
+person signing in on the same browser would inherit.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/renderer/api/external-auth.ts             | 16 +++++++++---
+ .../components/external-auth-sign-in.tsx      |  4 +++
+ .../components/server-selector-items.tsx      | 25 ++++++++++++++++++-
+ 3 files changed, 41 insertions(+), 4 deletions(-)
+
+diff --git a/src/renderer/api/external-auth.ts b/src/renderer/api/external-auth.ts
+index 1322c50..b640ad7 100644
+--- a/src/renderer/api/external-auth.ts
++++ b/src/renderer/api/external-auth.ts
+@@ -8,14 +8,24 @@ import { ServerListItem } from '/@/shared/types/domain-types';
+ const localSettings = isElectron() ? window.api.localSettings : null;
+ 
+ const SESSION_CHECK_DELAY_MS = 500;
+-let isReloading = false;
++
++// Set once the page is navigating to the SSO provider, so nothing signs in again meanwhile
++let isLeaving = false;
++
++export const isLeavingForExternalAuth = () => isLeaving;
++
++// Ends the SSO session. Call after clearing local credentials.
++export const leaveForExternalLogout = (logoutUrl: string) => {
++    isLeaving = true;
++    window.location.assign(logoutUrl);
++};
+ 
+ // When the SSO session ends, the proxy redirects gated requests to the identity provider on
+ // another origin, which the browser reports as a network error. Probe the app itself without
+ // following redirects: a redirect means the session ended, so reload through the provider.
+ // Anything else is a real network problem, left to the normal error handling.
+ export const checkExternalSession = debounce(async () => {
+-    if (!isExternalAuth() || isReloading) return;
++    if (!isExternalAuth() || isLeaving) return;
+ 
+     try {
+         // Hash routing keeps the app root in the pathname
+@@ -26,7 +36,7 @@ export const checkExternalSession = debounce(async () => {
+         });
+ 
+         if (response.type === 'opaqueredirect') {
+-            isReloading = true;
++            isLeaving = true;
+             logger.info('External auth session expired, reloading through the SSO provider');
+             window.location.reload();
+         }
+diff --git a/src/renderer/features/login/components/external-auth-sign-in.tsx b/src/renderer/features/login/components/external-auth-sign-in.tsx
+index 4178d13..130a89b 100644
+--- a/src/renderer/features/login/components/external-auth-sign-in.tsx
++++ b/src/renderer/features/login/components/external-auth-sign-in.tsx
+@@ -1,6 +1,7 @@
+ import { useCallback, useEffect, useRef, useState } from 'react';
+ import { useTranslation } from 'react-i18next';
+ 
++import { isLeavingForExternalAuth } from '/@/renderer/api/external-auth';
+ import { useAuthStore } from '/@/renderer/store';
+ import { Button } from '/@/shared/components/button/button';
+ import { Spinner } from '/@/shared/components/spinner/spinner';
+@@ -19,6 +20,9 @@ export const ExternalAuthSignIn = ({ onSignIn }: ExternalAuthSignInProps) => {
+     const attempted = useRef(false);
+ 
+     const attempt = useCallback(async () => {
++        // Logging out of the SSO provider: signing in again would resurrect the session
++        if (isLeavingForExternalAuth()) return;
++
+         await onSignIn();
+ 
+         // On success the login route navigates away; no current server means it failed
+diff --git a/src/renderer/features/sidebar/components/server-selector-items.tsx b/src/renderer/features/sidebar/components/server-selector-items.tsx
+index 1a6e8ee..4468dfd 100644
+--- a/src/renderer/features/sidebar/components/server-selector-items.tsx
++++ b/src/renderer/features/sidebar/components/server-selector-items.tsx
+@@ -5,7 +5,12 @@ import { useTranslation } from 'react-i18next';
+ import { useNavigate } from 'react-router';
+ 
+ import { controller } from '/@/renderer/api/controller';
+-import { isServerLock } from '/@/renderer/features/action-required/utils/window-properties';
++import { leaveForExternalLogout } from '/@/renderer/api/external-auth';
++import {
++    getExternalAuthLogoutUrl,
++    isExternalAuth,
++    isServerLock,
++} from '/@/renderer/features/action-required/utils/window-properties';
+ import JellyfinLogo from '/@/renderer/features/servers/assets/jellyfin.png';
+ import NavidromeLogo from '/@/renderer/features/servers/assets/navidrome.png';
+ import OpenSubsonicLogo from '/@/renderer/features/servers/assets/opensubsonic.png';
+@@ -34,6 +39,8 @@ export const ServerSelectorItems = () => {
+     const currentServer = useCurrentServer();
+     const serverList = useServerList();
+     const { logout, setCurrentServer, setMusicFolderId } = useAuthStoreActions();
++    // With external auth, logging out must end the SSO session, or the next visit signs in again
++    const externalAuthLogoutUrl = isExternalAuth() ? getExternalAuthLogoutUrl() : null;
+     const { isScanning, isWatching } = useScanStatus();
+ 
+     const { data: musicFolders } = useQuery(
+@@ -135,6 +142,11 @@ export const ServerSelectorItems = () => {
+         localSettings?.passwordRemove(serverId);
+         logout();
+ 
++        if (externalAuthLogoutUrl) {
++            leaveForExternalLogout(externalAuthLogoutUrl);
++            return;
++        }
++
+         // Defer cache clear until after authenticated routes unmount.
+         setTimeout(() => {
+             queryClient.clear();
+@@ -221,6 +233,17 @@ export const ServerSelectorItems = () => {
+                     </DropdownMenu.Item>
+                 </>
+             )}
++            {externalAuthLogoutUrl && (
++                <>
++                    <DropdownMenu.Divider />
++                    <DropdownMenu.Item
++                        leftSection={<Icon color="error" icon="signOut" />}
++                        onClick={handleLogout}
++                    >
++                        {t('page.appMenu.logout')}
++                    </DropdownMenu.Item>
++                </>
++            )}
+             {!isServerLock() && <></>}
+             {musicFolders && musicFolders.items.length > 0 && (
+                 <>
+-- 
+2.43.0
