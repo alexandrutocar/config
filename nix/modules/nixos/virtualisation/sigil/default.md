@@ -280,7 +280,7 @@ system     = null;                                     # pkgs comes from the hos
 modules    = config.modules                            # user-supplied
           ++ recursive ./_container                    # the static guest baseline
           ++ [ read-only.nix, self + "/nix/modules/nixos",
-               { nixpkgs.pkgs = pkgs; system.stateVersion = "26.05"; } ];
+               { nixpkgs.pkgs = pkgs; system.stateVersion = "26.11"; } ];
 specialArgs = { inherit lib; sigil = { self = …; containers = …; }; };
 ```
 
