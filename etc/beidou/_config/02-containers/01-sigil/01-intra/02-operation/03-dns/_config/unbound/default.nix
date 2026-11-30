@@ -265,6 +265,11 @@ in {
                     inherit AAAA;
                   };
                 }
+                {
+                  "navidrome" = {
+                    inherit AAAA;
+                  };
+                }
               ];
           })
         ];

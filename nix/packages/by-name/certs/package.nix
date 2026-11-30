@@ -51,6 +51,13 @@
       {
         name = "porti.net.internal";
         path = ./certs/server/porti.net.internal.pem;
+
+        children = [
+          {
+            name = "navidrome.porti.net.internal";
+            path = ./certs/server/porti.net.internal/navidrome.porti.net.internal.pem;
+          }
+        ];
       }
     ];
   };
