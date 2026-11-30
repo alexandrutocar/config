@@ -1,0 +1,12 @@
+{
+    "CN": "porti.net®",
+    "key": {
+        "algo": "ecdsa",
+        "size": 256
+    },
+    "names": [
+        {
+            "O": "porti.net®"
+        }
+    ]
+}

@@ -1,0 +1,204 @@
+From 3dab88ef7919dd48308f5d2343d70732e9b51a77 Mon Sep 17 00:00:00 2001
+From: Alexandru Tocar <alexandru.tocar@outlook.com>
+Date: Sat, 28 Nov 2026 21:15:19 +0100
+Subject: [PATCH] feat(server): log in the ExtAuth header user via /auth/login
+
+When a request comes from an ExtAuth trusted source and carries the
+configured user header, POST /auth/login now logs in that user and
+returns the usual payload with a session token, ignoring any credentials
+in the body. Unknown users are created on first login, exactly like the
+header login used when serving the web UI.
+
+This lets clients that always start with POST /auth/login, such as
+Feishin, work behind an SSO reverse proxy without a Navidrome password.
+The trust model is unchanged: the header is only honoured from
+ExtAuth.TrustedSources. DevAutoLoginUsername, already honoured by the
+index page and the native API, now also applies to /auth/login.
+
+handleLoginFromHeaders is split into userFromHeaders (user resolution,
+creation on first sight) and the payload wrapper, and doLogin's token
+response moves to writeLoginResponse, so both login paths share them.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ server/auth.go      |  27 +++++++++++-
+ server/auth_test.go | 105 ++++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 131 insertions(+), 1 deletion(-)
+
+diff --git a/server/auth.go b/server/auth.go
+index 2aaa93e6..60f84c59 100644
+--- a/server/auth.go
++++ b/server/auth.go
+@@ -37,6 +37,15 @@ var (
+ 
+ func login(ds model.DataStore) func(w http.ResponseWriter, r *http.Request) {
+ 	return func(w http.ResponseWriter, r *http.Request) {
++		// A request vouched for by a trusted reverse proxy (ExtAuth) logs in the proxy's
++		// user, whatever credentials the body carries: the proxy is the identity authority.
++		// This lets clients that always call /auth/login work without a Navidrome password.
++		if user := userFromHeaders(ds, r); user != nil {
++			log.Info(r, "Successful login from request headers", "username", user.UserName)
++			writeLoginResponse(w, user)
++			return
++		}
++
+ 		username, password, err := getCredentialsFromBody(r)
+ 		if err != nil {
+ 			log.Error(r, "Parsing request body", err)
+@@ -60,6 +69,12 @@ func doLogin(ds model.DataStore, username string, password string, w http.Respon
+ 		return
+ 	}
+ 
++	writeLoginResponse(w, user)
++}
++
++// writeLoginResponse answers a successful /auth/login with a session token and the user's
++// auth payload.
++func writeLoginResponse(w http.ResponseWriter, user *model.User) {
+ 	tokenString, err := auth.CreateToken(user)
+ 	if err != nil {
+ 		_ = rest.RespondWithError(w, http.StatusInternalServerError, "Unknown error authenticating user. Please try again")
+@@ -369,6 +384,16 @@ func JWTRefresher(next http.Handler) http.Handler {
+ }
+ 
+ func handleLoginFromHeaders(ds model.DataStore, r *http.Request) map[string]any {
++	user := userFromHeaders(ds, r)
++	if user == nil {
++		return nil
++	}
++	return buildAuthPayload(user)
++}
++
++// userFromHeaders resolves the user identified by DevAutoLoginUsername or a trusted ExtAuth
++// header, creating it on first sight. It returns nil when the request carries no such identity.
++func userFromHeaders(ds model.DataStore, r *http.Request) *model.User {
+ 	username := UsernameFromConfig(r)
+ 	if username == "" {
+ 		username = UsernameFromExtAuthHeader(r)
+@@ -411,7 +436,7 @@ func handleLoginFromHeaders(ds model.DataStore, r *http.Request) map[string]any
+ 		return nil
+ 	}
+ 
+-	return buildAuthPayload(user)
++	return user
+ }
+ 
+ func validateIPAgainstList(ip string, comaSeparatedList string) bool {
+diff --git a/server/auth_test.go b/server/auth_test.go
+index abe144a1..3a491c1a 100644
+--- a/server/auth_test.go
++++ b/server/auth_test.go
+@@ -247,6 +247,111 @@ var _ = Describe("Auth", func() {
+ 				Expect(parsed["token"]).ToNot(BeEmpty())
+ 			})
+ 		})
++
++		Describe("login with ExtAuth header", func() {
++			const (
++				trustedIP   = "192.168.0.42"
++				untrustedIP = "8.8.8.8"
++			)
++
++			parse := func() map[string]any {
++				var parsed map[string]any
++				Expect(json.Unmarshal(resp.Body.Bytes(), &parsed)).To(Succeed())
++				return parsed
++			}
++
++			BeforeEach(func() {
++				DeferCleanup(configtest.SetupConfig())
++				conf.Server.ExtAuth.TrustedSources = "192.168.0.0/16"
++				conf.Server.ExtAuth.UserHeader = "Remote-User"
++
++				usr := ds.User(context.Background())
++				_ = usr.Put(&model.User{ID: "111", UserName: "janedoe", NewPassword: "abc123", Name: "Jane", IsAdmin: false})
++
++				// Body credentials that would never pass password validation
++				req = httptest.NewRequest("POST", "/login", strings.NewReader(`{"username":"ignored", "password":"wrong"}`))
++				req.Header.Set("Remote-User", "janedoe")
++				req = req.WithContext(request.WithReverseProxyIp(req.Context(), trustedIP))
++				resp = httptest.NewRecorder()
++			})
++
++			It("logs in the header user from a trusted source, ignoring body credentials", func() {
++				login(ds)(resp, req)
++				Expect(resp.Code).To(Equal(http.StatusOK))
++
++				parsed := parse()
++				Expect(parsed["id"]).To(Equal("111"))
++				Expect(parsed["username"]).To(Equal("janedoe"))
++				Expect(parsed["name"]).To(Equal("Jane"))
++				Expect(parsed["isAdmin"]).To(BeFalse())
++
++				salt := parsed["subsonicSalt"].(string)
++				Expect(parsed["subsonicToken"]).To(Equal(fmt.Sprintf("%x", md5.Sum([]byte("abc123"+salt)))))
++			})
++
++			It("issues a session token for the header user", func() {
++				login(ds)(resp, req)
++				Expect(resp.Code).To(Equal(http.StatusOK))
++
++				token, ok := parse()["token"].(string)
++				Expect(ok).To(BeTrue())
++				claims, err := auth.Validate(token)
++				Expect(err).ToNot(HaveOccurred())
++				Expect(claims.Subject).To(Equal("janedoe"))
++				Expect(claims.UserID).To(Equal("111"))
++			})
++
++			It("creates the user on first login", func() {
++				newUser := "NEW_USER_" + id.NewRandom()
++				req.Header.Set("Remote-User", newUser)
++
++				login(ds)(resp, req)
++				Expect(resp.Code).To(Equal(http.StatusOK))
++				Expect(parse()["username"]).To(Equal(newUser))
++				Expect(parse()["token"]).ToNot(BeEmpty())
++
++				u, err := ds.User(context.Background()).FindByUsername(newUser)
++				Expect(err).ToNot(HaveOccurred())
++				Expect(u.IsAdmin).To(BeFalse())
++			})
++
++			It("ignores the header from an untrusted source", func() {
++				req = req.WithContext(request.WithReverseProxyIp(req.Context(), untrustedIP))
++
++				login(ds)(resp, req)
++				Expect(resp.Code).To(Equal(http.StatusUnauthorized))
++			})
++
++			It("ignores the header when ExtAuth is disabled", func() {
++				conf.Server.ExtAuth.TrustedSources = ""
++
++				login(ds)(resp, req)
++				Expect(resp.Code).To(Equal(http.StatusUnauthorized))
++			})
++
++			It("ignores an empty header", func() {
++				req.Header.Set("Remote-User", "")
++
++				login(ds)(resp, req)
++				Expect(resp.Code).To(Equal(http.StatusUnauthorized))
++			})
++
++			It("only reads the configured header", func() {
++				conf.Server.ExtAuth.UserHeader = "X-Auth-User"
++
++				login(ds)(resp, req)
++				Expect(resp.Code).To(Equal(http.StatusUnauthorized))
++			})
++
++			It("still accepts password logins without the header", func() {
++				req = httptest.NewRequest("POST", "/login", strings.NewReader(`{"username":"janedoe", "password":"abc123"}`))
++				req = req.WithContext(request.WithReverseProxyIp(req.Context(), trustedIP))
++
++				login(ds)(resp, req)
++				Expect(resp.Code).To(Equal(http.StatusOK))
++				Expect(parse()["username"]).To(Equal("janedoe"))
++			})
++		})
+ 	})
+ 
+ 	Describe("UsernameFromExtAuthHeader", func() {
+-- 
+2.56.0

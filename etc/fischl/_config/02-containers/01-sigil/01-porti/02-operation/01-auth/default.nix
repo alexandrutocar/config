@@ -8,8 +8,8 @@
   inherit (lib.extra.cs.systemd) credentialsDirectory mkSetCredentialEncrypted;
   inherit (lib.extra.files.list) recursive;
   inherit (lib.extra.sigil) getConfig getULA shortPathToContainers;
-  inherit (lib.modules) mkAfter mkMerge;
   inherit (lib.meta) getExe;
+  inherit (lib.modules) mkAfter mkMerge;
 in let
   targetConfig = getConfig target;
 
@@ -189,7 +189,7 @@ in {
     ${backup.serviceName} = {
       serviceConfig = {
         # ────────────────────────────────────────────────────────────────────────
-        # NOTE: Backup should not take up tpp many resources.
+        # NOTE: Backup should not take up too many resources.
         # ────────────────────────────────────────────────────────────────────────
         CPUSchedulingPolicy = "idle";
         IOSchedulingClass = "idle";
