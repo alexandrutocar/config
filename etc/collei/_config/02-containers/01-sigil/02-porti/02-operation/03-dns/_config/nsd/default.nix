@@ -54,7 +54,7 @@ in {
           SOA = {
             nameServer = "vega.ns.ueuie.earth.";
             minimum = 3600;
-            serial = 2026111901;
+            serial = 2026113001;
             retry = 3600;
             expire = 1209600;
             refresh = 10800;
@@ -75,6 +75,11 @@ in {
                 ];
               };
               "guard" = {
+                AAAA = with target.proxy; [
+                  _main
+                ];
+              };
+              "music" = {
                 AAAA = with target.proxy; [
                   _main
                 ];
