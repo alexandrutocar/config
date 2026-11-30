@@ -172,15 +172,6 @@ in {
                     inherit AAAA;
                   };
                 }
-                (let
-                  AAAA = with target.proxy; [
-                    _main
-                  ];
-                in {
-                  "music" = {
-                    inherit AAAA;
-                  };
-                })
               ];
           })
           (pkgs.custom.writeAuthZone "hosts.net.internal" {
