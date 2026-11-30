@@ -18,35 +18,28 @@
         name = "intra.net.internal";
         path = ./certs/server/intra.net.internal.pem;
 
-        children =
-          [
-            {
-              name = "directory.intra.net.internal";
-              path = ./certs/server/intra.net.internal/directory.intra.net.internal.pem;
-            }
-            {
-              name = "ollama.ai.intra.net.internal";
-              path = ./certs/server/intra.net.internal/ollama.ai.intra.net.internal.pem;
-            }
-            {
-              name = "pocket-id.intra.net.internal";
-              path = ./certs/server/intra.net.internal/pocket-id.intra.net.internal.pem;
-            }
-            {
-              name = "proxy.uni.intra.net.internal";
-              path = ./certs/server/intra.net.internal/proxy.uni.intra.net.internal.pem;
-            }
-            {
-              name = "workflows.intra.net.internal";
-              path = ./certs/server/intra.net.internal/workflows.intra.net.internal.pem;
-            }
-          ]
-          ++ [
-            {
-              name = "music.intra.net.internal";
-              path = ./certs/server/intra.net.internal/music.intra.net.internal.pem;
-            }
-          ];
+        children = [
+          {
+            name = "directory.intra.net.internal";
+            path = ./certs/server/intra.net.internal/directory.intra.net.internal.pem;
+          }
+          {
+            name = "ollama.ai.intra.net.internal";
+            path = ./certs/server/intra.net.internal/ollama.ai.intra.net.internal.pem;
+          }
+          {
+            name = "pocket-id.intra.net.internal";
+            path = ./certs/server/intra.net.internal/pocket-id.intra.net.internal.pem;
+          }
+          {
+            name = "proxy.uni.intra.net.internal";
+            path = ./certs/server/intra.net.internal/proxy.uni.intra.net.internal.pem;
+          }
+          {
+            name = "workflows.intra.net.internal";
+            path = ./certs/server/intra.net.internal/workflows.intra.net.internal.pem;
+          }
+        ];
       }
       {
         name = "porti.net.internal";
