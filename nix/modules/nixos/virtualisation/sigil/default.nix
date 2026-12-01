@@ -95,6 +95,16 @@ in {
     # bits only ("::10"), i.e. single hosts within ::/64. `apply` puts
     # them on their /64, so they read back as full addresses.
     hostParts = ip.network.fromCIDR 6 "::/64";
+
+    # IPV4
+    # ----
+    # Containers' IPv4 addresses come from a /16 per host within the shared
+    # address space (RFC 6598). They never leave the host: published ports
+    # and masquerading translate them at its edge.
+    sharedAddressSpace = ip.network.fromCIDR 4 "100.64.0.0/10";
+
+    # Host parts on that /16: the low 16 bits only ("0.0.1.10").
+    ipv4HostParts = ip.network.fromCIDR 4 "0.0.0.0/16";
   in {
     services.sigil = {
       enable = mkEnableOption "sigil";
@@ -121,6 +131,14 @@ in {
               getULASubnet = prefix: group:
                 ip.network.subnetAt prefix 64
                 (fromHexString (substring 0 4 (hashString "sha256" group)));
+
+              # The container's IPv4 host part on its host's /16: the first 4
+              # hex digits of sha256(mid), the same 16 bits that open its IPv6
+              # interface identifier. Two octets, as "0.0.<high>.<low>".
+              getIPv4HostPart = mid: let
+                bits = fromHexString (substring 0 4 (hashString "sha256" mid));
+                high = builtins.div bits 256;
+              in "0.0.${toString high}.${toString (bits - high * 256)}";
             in
               group:
                 submodule (
@@ -255,6 +273,74 @@ in {
                                 twice, by this or another container.
                               '';
                             };
+                          };
+                        };
+
+                        ipv4 = {
+                          enable = mkEnableOption "an IPv4 address for this container, from the host's block (`settings.network.ipv4.prefix`)";
+
+                          hostPart = mkOption {
+                            type = nullOr (addressWith {
+                              version = 4;
+                              within = ipv4HostParts;
+                              singleHost = true;
+                            });
+                            default = null;
+                            example = "0.0.1.10";
+                            description = ''
+                              Replaces the derived host part of `address`: the low
+                              16 bits on the host's block, e.g. `"0.0.1.10"`.
+
+                              Only for resolving a collision, when two containers
+                              derive the same address. Leave it null otherwise, so
+                              the address stays derived. Setting it without `enable`
+                              is an error, and so are the block's network and
+                              broadcast host parts, `0.0.0.0` and `0.0.255.255`.
+                            '';
+                          };
+
+                          address = mkOption {
+                            type = nullOr (addressWith {
+                              version = 4;
+                              within = sharedAddressSpace;
+                              singleHost = true;
+                            });
+                            readOnly = true;
+                            default = let
+                              inherit (config.addresses.ipv4) enable hostPart;
+                              inherit (cfg.settings.network.ipv4) prefix;
+                            in
+                              # Without a block, an assertion lists every
+                              # container that enables IPv4.
+                              if !enable || prefix == null
+                              then null
+                              else
+                                onSubnet prefix (
+                                  if hostPart != null
+                                  then hostPart
+                                  else getIPv4HostPart config.mid
+                                );
+                            defaultText = literalExpression ''
+                              if addresses.ipv4.enable
+                              then "<ipv4 prefix>.<high>.<low>/32"
+                              # <high>.<low>: first 4 hex digits of sha256(mid),
+                              # or addresses.ipv4.hostPart when set
+                              else null
+                            '';
+                            description = ''
+                              The container's IPv4 address, as `lib.extra.ip`
+                              address data (/32, within 100.64.0.0/10), or null
+                              without `enable`. Read-only.
+
+                              Its low 16 bits are the first 4 hex digits of
+                              sha256(mid), the same bits that open the container's
+                              IPv6 interface identifier, unless `hostPart` replaces
+                              them. It changes only with the MID, the host's block
+                              or `hostPart`.
+
+                              It never leaves the host. Render with
+                              `lib.extra.ip.toCompressed` or `toCIDR`.
+                            '';
                           };
                         };
                       };
@@ -587,6 +673,32 @@ in {
               '';
             };
           };
+
+          ipv4 = {
+            prefix = mkOption {
+              type = nullOr (networkWith {
+                version = 4;
+                within = sharedAddressSpace;
+                prefixLength = 16;
+              });
+              default = null;
+              example = "100.65.0.0/16";
+              description = ''
+                A /16 of IPv4 addresses for this host's containers, within
+                100.64.0.0/10 (shared address space, RFC 6598), as CIDR.
+                Containers that set `addresses.ipv4.enable` get one address
+                each from it. When null, no container can have IPv4.
+
+                The addresses never leave the host, so blocks may repeat
+                across hosts. Separate blocks keep logs unambiguous and
+                leave room for routing between hosts later.
+
+                Avoid it on a host whose own uplink lies in 100.64.0.0/10,
+                as behind carrier-grade NAT: routes to its containers would
+                cover parts of that network.
+              '';
+            };
+          };
         };
       };
     };
@@ -729,6 +841,52 @@ in {
                       ++ optional (!hasPorts && traffic.ports != []) "${where}: takes no ports"
                       ++ map (range: "${where}: range ${toString range.from}-${toString range.to} runs backwards") backwards)
                     |> concatLists));
+
+                # IPV4
+                # ----
+                describeIPv4 = container: "${container.group}/${container.mid}";
+
+                # Containers that enable IPv4 although the host has no block.
+                ipv4WithoutPrefix =
+                  if cfg.settings.network.ipv4.prefix != null
+                  then []
+                  else
+                    containers.all
+                    |> filter (container: container.addresses.ipv4.enable)
+                    |> map describeIPv4;
+
+                # A replacement host part with no address to replace.
+                ipv4HostPartWithoutEnable =
+                  containers.all
+                  |> filter (container: !container.addresses.ipv4.enable && container.addresses.ipv4.hostPart != null)
+                  |> map describeIPv4;
+
+                ipv4Entries =
+                  containers.all
+                  |> filter (container: container.addresses.ipv4.address != null)
+                  |> map (container: {
+                    container = describeIPv4 container;
+                    address = ip.toCompressed container.addresses.ipv4.address;
+                  });
+
+                # Derived addresses can collide: 16 bits from the MID.
+                ipv4Clashes =
+                  ipv4Entries
+                  |> groupBy (entry: entry.address)
+                  |> filterAttrs (_: holders: length holders > 1);
+
+                describeIPv4Clash = address: holders: "  ${address}: ${concatStringsSep ", " (map (entry: entry.container) holders)}";
+
+                # The block's network and broadcast addresses. Only read when
+                # a container has an address, so the block is set.
+                ipv4Reserved = let
+                  reserved =
+                    ["0.0.0.0" "0.0.255.255"]
+                    |> map (hostPart: ip.toCompressed (ip.network.hostAddress cfg.settings.network.ipv4.prefix hostPart));
+                in
+                  ipv4Entries
+                  |> filter (entry: elem entry.address reserved)
+                  |> map (entry: "${entry.container} (${entry.address})");
               in [
                 {
                   assertion = let
@@ -768,6 +926,22 @@ in {
                 {
                   assertion = config.networking.nftables.enable;
                   message = "sigil: source validation runs on nftables, but networking.nftables.enable is not set";
+                }
+                {
+                  assertion = ipv4WithoutPrefix == [];
+                  message = "sigil: settings.network.ipv4.prefix is not set, but containers enable IPv4: ${concatStringsSep ", " ipv4WithoutPrefix}";
+                }
+                {
+                  assertion = ipv4HostPartWithoutEnable == [];
+                  message = "sigil: addresses.ipv4.hostPart is set without addresses.ipv4.enable: ${concatStringsSep ", " ipv4HostPartWithoutEnable}";
+                }
+                {
+                  assertion = ipv4Clashes == {};
+                  message = concatStringsSep "\n" (["sigil: IPv4 addresses held more than once (set addresses.ipv4.hostPart on all but one):"] ++ mapAttrsToList describeIPv4Clash ipv4Clashes);
+                }
+                {
+                  assertion = ipv4Reserved == [];
+                  message = "sigil: the network and broadcast addresses of settings.network.ipv4.prefix cannot be container addresses (set addresses.ipv4.hostPart): ${concatStringsSep ", " ipv4Reserved}";
                 }
               ];
             }
