@@ -580,6 +580,55 @@ in {
                         };
                       };
 
+                      publish = mkOption {
+                        type = let
+                          portNumber = ints.between 1 65535;
+                        in
+                          listOf (submodule ({config, ...}: {
+                            options = {
+                              protocol = mkOption {
+                                type = enum ["tcp" "udp" "sctp"];
+                                description = "Protocol of the published port.";
+                              };
+                              port = mkOption {
+                                type = portNumber;
+                                description = "The port inside the container.";
+                              };
+                              hostPort = mkOption {
+                                type = portNumber;
+                                default = config.port;
+                                defaultText = literalExpression "port";
+                                description = "The port on the host's public IPv4 address.";
+                              };
+                            };
+                          }));
+                        default = [];
+                        example = literalExpression ''
+                          [
+                            { protocol = "tcp"; port = 443; }
+                            { protocol = "udp"; port = 443; }
+                            { protocol = "tcp"; port = 22; hostPort = 2222; }
+                          ]
+                        '';
+                        description = ''
+                          Ports of this container reachable on the host's public IPv4
+                          address (`settings.network.ipv4.publicAddress`), forwarded by
+                          destination NAT. Connections keep the client's address.
+
+                          Publishing makes a port reachable, the incoming rules decide
+                          who may use it: each published port needs an incoming rule
+                          with an IPv4 source that allows it to the container's IPv4
+                          address. The container needs IPv4 (`addresses.ipv4.enable`),
+                          and a host port can be published only once per protocol.
+
+                          The host itself cannot reach published ports through its
+                          public address. Published traffic is forwarded, not delivered
+                          to the host, so the host's firewall does not open it, and a
+                          host service listening on the same port is no longer
+                          reachable over that address.
+                        '';
+                      };
+
                       group = mkOption {
                         type = str;
                         default = group;
@@ -801,6 +850,22 @@ in {
                 cover parts of that network.
               '';
             };
+
+            publicAddress = mkOption {
+              type = nullOr (addressWith {
+                version = 4;
+                within = null;
+                singleHost = true;
+              });
+              default = null;
+              example = "192.0.2.10";
+              description = ''
+                The host's public IPv4 address, where containers' published
+                ports are reachable (`publish`), as text or `lib.extra.ip`
+                address data (/32). An address the host holds on its uplink.
+                When null, nothing can be published.
+              '';
+            };
           };
         };
       };
@@ -844,6 +909,18 @@ in {
       |> map (container: ip.toCompressed container.addresses.ipv4.address);
 
     hasIPv4 = ipv4Addresses != [];
+
+    # Every published port, with its container and its place in `publish`.
+    published = containers.lib.mapToList (container:
+      container.publish
+      |> imap0 (index: entry:
+        entry
+        // {
+          inherit container;
+          label = "${container.group}/${container.mid} publish.${toString index}";
+        }));
+
+    describePublished = entry: "${entry.label} (${entry.protocol} ${toString entry.hostPort} to ${toString entry.port})";
   in
     mkIf cfg.enable (mkMerge [
       (
@@ -1027,6 +1104,41 @@ in {
                   ipv4Entries
                   |> filter (entry: elem entry.address reserved)
                   |> map (entry: "${entry.container} (${entry.address})");
+
+                # PUBLISHED PORTS
+                # ---------------
+                publishedWithoutIPv4 =
+                  published
+                  |> filter (entry: entry.container.addresses.ipv4.address == null)
+                  |> map (entry: describeIPv4 entry.container)
+                  |> unique;
+
+                # Whether an incoming rule lets IPv4 traffic of the entry's
+                # protocol and port reach the container's IPv4 address.
+                allowedByRule = entry: let
+                  address = ip.toCompressed entry.container.addresses.ipv4.address;
+                  coversPort = port:
+                    if builtins.isAttrs port
+                    then port.from <= entry.port && entry.port <= port.to
+                    else port == entry.port;
+                in
+                  entry.container.rules.networkTraffic.incoming
+                  |> any (rule:
+                    any (source: ipFamily source == "ipv4") rule.sourceAddresses
+                    && any (destination: ip.toCompressed destination == address) rule.destinationAddresses
+                    && any (traffic: traffic.protocol == entry.protocol && any coversPort traffic.ports) rule.allowedTraffic);
+
+                publishedWithoutRule =
+                  published
+                  |> filter (entry: entry.container.addresses.ipv4.address != null && !(allowedByRule entry))
+                  |> map (entry: "  ${describePublished entry}");
+
+                publishedTwice =
+                  published
+                  |> groupBy (entry: "${entry.protocol} ${toString entry.hostPort}")
+                  |> filterAttrs (_: entries: length entries > 1);
+
+                describePublishedTwice = port: entries: "  ${port}: ${concatStringsSep ", " (map (entry: entry.label) entries)}";
               in [
                 {
                   assertion = let
@@ -1082,6 +1194,22 @@ in {
                 {
                   assertion = ipv4Clashes == {};
                   message = concatStringsSep "\n" (["sigil: IPv4 addresses held more than once (set addresses.ipv4.hostPart on all but one):"] ++ mapAttrsToList describeIPv4Clash ipv4Clashes);
+                }
+                {
+                  assertion = published == [] || cfg.settings.network.ipv4.publicAddress != null;
+                  message = "sigil: containers publish ports, but settings.network.ipv4.publicAddress is not set";
+                }
+                {
+                  assertion = publishedWithoutIPv4 == [];
+                  message = "sigil: containers publish ports without addresses.ipv4.enable: ${concatStringsSep ", " publishedWithoutIPv4}";
+                }
+                {
+                  assertion = publishedWithoutRule == [];
+                  message = concatStringsSep "\n" (["sigil: published ports no incoming rule allows from an IPv4 source to the container's IPv4 address:"] ++ publishedWithoutRule);
+                }
+                {
+                  assertion = publishedTwice == {};
+                  message = concatStringsSep "\n" (["sigil: host ports published more than once:"] ++ mapAttrsToList describePublishedTwice publishedTwice);
                 }
                 {
                   assertion = ipv4Reserved == [];
@@ -1341,6 +1469,28 @@ in {
                   ct state established,related accept
                   ip daddr @container-ipv4-addresses accept
                   counter name foreign-ipv4 drop
+                }
+              '';
+            })
+            (mkIf (published != []) {
+              # PUBLISHED PORTS
+              # ---------------
+              # Destination NAT from the host's public IPv4 address to the
+              # container, before the routing decision. The connection then
+              # passes HOST FILTERING like any traffic to the container, and
+              # its replies are translated back by connection tracking.
+              networking.nftables.tables.sigil.content = let
+                public = ip.toCompressed cfg.settings.network.ipv4.publicAddress;
+
+                line = entry:
+                  "ip daddr ${public} ${entry.protocol} dport ${toString entry.hostPort} "
+                  + "counter dnat ip to ${ip.toCompressed entry.container.addresses.ipv4.address}:${toString entry.port} "
+                  + ''comment "${entry.label}"'';
+              in ''
+                chain publish {
+                  type nat hook prerouting priority dstnat; policy accept;
+
+                  ${concatStringsSep "\n  " (map line published)}
                 }
               '';
             })
