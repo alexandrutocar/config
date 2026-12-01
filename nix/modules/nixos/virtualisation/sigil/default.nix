@@ -37,15 +37,36 @@ in let
     };
   };
 
+  # ADDRESS FAMILIES
+  # ----------------
+  # "ipv6" or "ipv4" for an address or network, as text or `lib.extra.ip`
+  # data: only IPv6 has colons.
+  ipFamily = value:
+    if
+      lib.strings.hasInfix ":" (
+        if builtins.isString value
+        then value
+        else lib.extra.ip.toCIDR value
+      )
+    then "ipv6"
+    else "ipv4";
+
+  # The ICMP protocol of each family.
+  icmpFamilies = {
+    icmpv6 = "ipv6";
+    icmp = "ipv4";
+  };
+
   # TRAFFIC RULE RENDERING
   # ----------------------
   # A container's incoming rules as nftables rules: one counted accept per
-  # allowed traffic of each rule, labelled with its place in the container's
-  # rules. The host's forward chain and the container's own firewall use the
-  # same lines.
+  # allowed traffic of each rule and address family, labelled with its place
+  # in the container's rules. A rule's sources and destinations are paired
+  # by family. The host's forward chain and the container's own firewall use
+  # the same lines.
   incomingRuleLines = container: let
     inherit (lib.extra) ip;
-    inherit (lib.lists) concatLists elem imap0;
+    inherit (lib.lists) concatLists concatMap elem filter imap0 optional optionals;
     inherit (lib.strings) concatStringsSep;
 
     # nft merges duplicate and overlapping elements of a set.
@@ -56,27 +77,59 @@ in let
       then "${toString port.from}-${toString port.to}"
       else toString port;
 
-    # A source list holding ::/0 matches anything, so it needs no match.
-    matchSources = sources: let
+    # Per family: its nft keyword, the network that matches anything, and
+    # a label suffix. IPv6 has none, so its lines read as before IPv4.
+    families = {
+      ipv6 = {
+        keyword = "ip6";
+        anywhere = "::/0";
+        suffix = "";
+      };
+      ipv4 = {
+        keyword = "ip";
+        anywhere = "0.0.0.0/0";
+        suffix = " ipv4";
+      };
+    };
+
+    # A source list holding the family's anywhere matches anything, so it
+    # needs no match. The destination match still keeps to the family.
+    matchSources = family: sources: let
       cidrs = map ip.toCIDR sources;
     in
-      if elem "::/0" cidrs
+      if elem family.anywhere cidrs
       then ""
-      else "ip6 saddr ${setOf cidrs} ";
+      else "${family.keyword} saddr ${setOf cidrs} ";
 
     matchTraffic = traffic:
       if traffic.protocol == "icmpv6"
       then "meta l4proto ipv6-icmp"
+      else if traffic.protocol == "icmp"
+      then "meta l4proto icmp"
       else "${traffic.protocol} dport ${setOf (map portText traffic.ports)}";
+
+    # ICMP belongs to one family; ports work in both.
+    fits = name: traffic: (icmpFamilies.${traffic.protocol} or name) == name;
   in
     container.rules.networkTraffic.incoming
     |> imap0 (ruleIndex: rule:
-      rule.allowedTraffic
-      |> imap0 (trafficIndex: traffic:
-        matchSources rule.sourceAddresses
-        + "ip6 daddr ${setOf (map ip.toCompressed rule.destinationAddresses)} "
-        + "${matchTraffic traffic} counter accept "
-        + ''comment "${container.group}/${container.mid} incoming.${toString ruleIndex}.allowedTraffic.${toString trafficIndex}"''))
+      ["ipv6" "ipv4"]
+      |> concatMap (name: let
+        family = families.${name};
+        sources = filter (address: ipFamily address == name) rule.sourceAddresses;
+        destinations = filter (address: ipFamily address == name) rule.destinationAddresses;
+      in
+        optionals (sources != [] && destinations != []) (
+          rule.allowedTraffic
+          |> imap0 (trafficIndex: traffic:
+            optional (fits name traffic) (
+              matchSources family sources
+              + "${family.keyword} daddr ${setOf (map ip.toCompressed destinations)} "
+              + "${matchTraffic traffic} counter accept "
+              + ''comment "${container.group}/${container.mid} incoming.${toString ruleIndex}.allowedTraffic.${toString trafficIndex}${family.suffix}"''
+            ))
+          |> concatLists
+        )))
     |> concatLists;
 in {
   options = let
@@ -101,6 +154,18 @@ in {
         version = 6;
         inherit within;
         singleHost = true;
+      };
+
+    # IPv6 or IPv4, by `ipFamily`. Each family's type checks only its own
+    # family, as a check may throw on the other's text instead of failing.
+    eitherFamily = types: let
+      typeOf = value: types.${ipFamily value};
+    in
+      lib.types.mkOptionType {
+        name = "eitherFamily";
+        description = "${types.ipv6.description} or ${types.ipv4.description}";
+        check = value: (typeOf value).check value;
+        merge = loc: defs: (typeOf (lib.lists.head defs).value).merge loc defs;
       };
 
     # HOST PARTS
@@ -403,8 +468,12 @@ in {
                             allowedTraffic = submodule {
                               options = {
                                 protocol = mkOption {
-                                  type = enum ["tcp" "udp" "sctp" "icmpv6"];
-                                  description = "Protocol of the allowed traffic.";
+                                  type = enum ["tcp" "udp" "sctp" "icmpv6" "icmp"];
+                                  description = ''
+                                    Protocol of the allowed traffic. `icmpv6` applies to
+                                    the rule's IPv6 sources and destinations only, `icmp`
+                                    to its IPv4 ones.
+                                  '';
                                 };
                                 ports = mkOption {
                                   type = listOf (either portNumber portRange);
@@ -415,7 +484,7 @@ in {
                                   description = ''
                                     Destination ports, as numbers or `{ from; to; }` ranges.
                                     Required for `tcp`, `udp` and `sctp`, and an error for
-                                    `icmpv6`, which has no ports.
+                                    `icmpv6` and `icmp`, which have no ports.
                                   '';
                                 };
                               };
@@ -426,30 +495,50 @@ in {
                                 sourceAddresses = mkOption {
                                   # Address first: a bare address is not valid CIDR, so trying the
                                   # network type first would throw instead of falling through.
-                                  type = nonEmptyListOf (either (singleHostWithin null) (networkWith {version = 6;}));
+                                  type = nonEmptyListOf (eitherFamily {
+                                    ipv6 = either (singleHostWithin null) (networkWith {version = 6;});
+                                    ipv4 = either (addressWith {
+                                      version = 4;
+                                      within = null;
+                                      singleHost = true;
+                                    }) (networkWith {version = 4;});
+                                  });
                                   apply = map (source:
                                     if ip.isAddress source
                                     then ip.address.getNetwork source
                                     else source);
-                                  example = ["::/0" "fd00:1:2:3::10"];
+                                  example = ["::/0" "fd00:1:2:3::10" "0.0.0.0/0"];
                                   description = ''
-                                    Where the traffic may come from: IPv6 single-host addresses
-                                    or networks, as `lib.extra.ip` data or text. They read back
-                                    as networks, a single host as its /128. Name remote
-                                    containers through their hosts'
+                                    Where the traffic may come from: IPv6 or IPv4 single-host
+                                    addresses or networks, as `lib.extra.ip` data or text.
+                                    They read back as networks, a single host as its /128 or
+                                    /32. Name remote containers through their hosts'
                                     `services.sigil.settings.containers`.
+
+                                    Sources apply to the destinations of their own family:
+                                    IPv6 sources to IPv6 destinations, IPv4 to IPv4. Each
+                                    family named here needs a destination of that family.
                                   '';
                                 };
 
                                 destinationAddresses = mkOption {
-                                  type = nonEmptyListOf (singleHostWithin null);
+                                  type = nonEmptyListOf (eitherFamily {
+                                    ipv6 = singleHostWithin null;
+                                    ipv4 = addressWith {
+                                      version = 4;
+                                      within = null;
+                                      singleHost = true;
+                                    };
+                                  });
                                   example = literalExpression ''
-                                    with config.services.sigil.settings.containers.<group>.<uuid>.addresses.ipv6;
-                                      [ extra.gua.ssh ]
+                                    with config.services.sigil.settings.containers.<group>.<uuid>.addresses;
+                                      [ ipv6.extra.gua.ssh ipv4.address ]
                                   '';
                                   description = ''
-                                    Which of the container's own addresses the traffic may reach.
-                                    An address the container does not hold is an error.
+                                    Which of the container's own addresses the traffic may reach,
+                                    IPv6 or IPv4. An address the container does not hold is an
+                                    error, and so is a family here without a source of that
+                                    family.
                                   '';
                                 };
 
@@ -721,7 +810,7 @@ in {
   config = let
     inherit (lib.extra) ip;
     inherit (lib.attrsets) attrValues filterAttrs mapAttrsToList mergeAttrsList;
-    inherit (lib.lists) all concatLists concatMap elem filter groupBy imap0 length optional singleton unique;
+    inherit (lib.lists) all any concatLists concatMap elem filter groupBy imap0 length optional singleton unique;
     inherit (lib.modules) mkIf mkMerge;
     inherit (lib.strings) concatStringsSep optionalString;
   in let
@@ -839,9 +928,12 @@ in {
                   |> imap0 (index: rule: rule // {label = "${container.group}/${container.mid} rules.networkTraffic.incoming.${toString index}";});
 
                 # Destinations the container does not hold. Its own addresses
-                # come from addressEntries, which skips unresolvable ones.
+                # come from addressEntries, which skips unresolvable ones,
+                # and its IPv4 address.
                 foreignDestinations = containers.lib.mapToList (container: let
-                  own = addressEntries container |> map (entry: ip.toCompressed entry.address);
+                  own =
+                    (addressEntries container |> map (entry: ip.toCompressed entry.address))
+                    ++ optional (container.addresses.ipv4.address != null) (ip.toCompressed container.addresses.ipv4.address);
                 in
                   incomingRules container
                   |> concatMap (rule:
@@ -857,13 +949,38 @@ in {
                     rule.allowedTraffic
                     |> imap0 (index: traffic: let
                       where = "  ${rule.label}.allowedTraffic.${toString index} (${traffic.protocol})";
-                      hasPorts = traffic.protocol != "icmpv6";
+                      hasPorts = !(icmpFamilies ? ${traffic.protocol});
                       backwards = traffic.ports |> filter (port: builtins.isAttrs port && port.from > port.to);
                     in
                       optional (hasPorts && traffic.ports == []) "${where}: needs ports"
                       ++ optional (!hasPorts && traffic.ports != []) "${where}: takes no ports"
                       ++ map (range: "${where}: range ${toString range.from}-${toString range.to} runs backwards") backwards)
                     |> concatLists));
+
+                # Sources and destinations are paired by family. A source or
+                # destination without a partner of its family, or ICMP without
+                # its family's pair, would silently match nothing.
+                familyErrors = containers.lib.mapToList (container:
+                  incomingRules container
+                  |> concatMap (rule: let
+                    families = ["ipv6" "ipv4"];
+                    familyName = {
+                      ipv6 = "IPv6";
+                      ipv4 = "IPv4";
+                    };
+                    inSources = family: any (address: ipFamily address == family) rule.sourceAddresses;
+                    inDestinations = family: any (address: ipFamily address == family) rule.destinationAddresses;
+                    pairs = filter (family: inSources family && inDestinations family) families;
+                  in
+                    (families
+                      |> concatMap (family:
+                        optional (inSources family && !inDestinations family) "  ${rule.label}: ${familyName.${family}} sources but no ${familyName.${family}} destination"
+                        ++ optional (inDestinations family && !inSources family) "  ${rule.label}: ${familyName.${family}} destinations but no ${familyName.${family}} source"))
+                    ++ (rule.allowedTraffic
+                      |> imap0 (index: traffic:
+                        optional (icmpFamilies ? ${traffic.protocol} && !(elem icmpFamilies.${traffic.protocol} pairs))
+                        "  ${rule.label}.allowedTraffic.${toString index} (${traffic.protocol}): needs an ${familyName.${icmpFamilies.${traffic.protocol}}} source and destination")
+                      |> concatLists)));
 
                 # IPV4
                 # ----
@@ -945,6 +1062,10 @@ in {
                 {
                   assertion = portErrors == [];
                   message = concatStringsSep "\n" (["sigil: traffic rules with invalid ports:"] ++ portErrors);
+                }
+                {
+                  assertion = familyErrors == [];
+                  message = concatStringsSep "\n" (["sigil: traffic rules that would match nothing:"] ++ familyErrors);
                 }
                 {
                   assertion = config.networking.nftables.enable;
