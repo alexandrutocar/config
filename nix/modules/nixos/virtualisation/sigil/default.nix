@@ -135,13 +135,14 @@ in {
   options = let
     inherit (lib) hashString;
     inherit (lib.extra) ip;
+    inherit (lib.extra.types) portRange;
     inherit (lib.extra.types.ip) addressWith networkWith;
     inherit (lib.extra.files.list) recursive;
     inherit (lib.attrsets) attrNames mapAttrs;
     inherit (lib.lists) any optional optionals singleton;
     inherit (lib.modules) mkBefore;
     inherit (lib.options) literalExpression mkEnableOption mkOption;
-    inherit (lib.types) attrsOf deferredModule either enum ints listOf nonEmptyListOf nullOr str submodule;
+    inherit (lib.types) attrsOf deferredModule either enum listOf nonEmptyListOf nullOr port str submodule;
     inherit (lib.strings) concatStringsSep substring;
     inherit (lib.trivial) fromHexString;
 
@@ -447,25 +448,11 @@ in {
                         networkTraffic = let
                           # TRAFFIC RULES
                           # -------------
-                          # One incoming rule: traffic from any source, to any destination, of
-                          # any allowed kind. Every list is written out, none has a default.
-                          incomingRule = let
-                            portNumber = ints.between 1 65535;
-
-                            portRange = submodule {
-                              options = {
-                                from = mkOption {
-                                  type = portNumber;
-                                  description = "First port of the range.";
-                                };
-                                to = mkOption {
-                                  type = portNumber;
-                                  description = "Last port of the range, included. Not below `from`.";
-                                };
-                              };
-                            };
-
-                            allowedTraffic = submodule {
+                          # Incoming and outgoing rules share their kinds of traffic
+                          # and address types. Every list in a rule is written out;
+                          # only outgoing sources have a default.
+                          allowedTraffic = mkOption {
+                            type = nonEmptyListOf (submodule {
                               options = {
                                 protocol = mkOption {
                                   type = enum ["tcp" "udp" "sctp" "icmpv6" "icmp"];
@@ -476,7 +463,7 @@ in {
                                   '';
                                 };
                                 ports = mkOption {
-                                  type = listOf (either portNumber portRange);
+                                  type = listOf (either port portRange);
                                   default = [];
                                   example = literalExpression ''
                                     [ 80 443 { from = 8000; to = 8080; } ]
@@ -488,69 +475,118 @@ in {
                                   '';
                                 };
                               };
+                            });
+                            example = literalExpression ''
+                              [ { protocol = "tcp"; ports = [ 22 ]; } { protocol = "icmpv6"; } ]
+                            '';
+                            description = "What traffic is allowed, by protocol and destination port.";
+                          };
+
+                          # The container's side of a rule: single hosts of either
+                          # family.
+                          singleHosts = nonEmptyListOf (eitherFamily {
+                            ipv6 = singleHostWithin null;
+                            ipv4 = addressWith {
+                              version = 4;
+                              within = null;
+                              singleHost = true;
                             };
-                          in
-                            submodule {
-                              options = {
-                                sourceAddresses = mkOption {
-                                  # Address first: a bare address is not valid CIDR, so trying the
-                                  # network type first would throw instead of falling through.
-                                  type = nonEmptyListOf (eitherFamily {
-                                    ipv6 = either (singleHostWithin null) (networkWith {version = 6;});
-                                    ipv4 = either (addressWith {
-                                      version = 4;
-                                      within = null;
-                                      singleHost = true;
-                                    }) (networkWith {version = 4;});
-                                  });
-                                  apply = map (source:
-                                    if ip.isAddress source
-                                    then ip.address.getNetwork source
-                                    else source);
-                                  example = ["::/0" "fd00:1:2:3::10" "0.0.0.0/0"];
-                                  description = ''
-                                    Where the traffic may come from: IPv6 or IPv4 single-host
-                                    addresses or networks, as `lib.extra.ip` data or text.
-                                    They read back as networks, a single host as its /128 or
-                                    /32. Name remote containers through their hosts'
-                                    `services.sigil.settings.containers`.
+                          });
 
-                                    Sources apply to the destinations of their own family:
-                                    IPv6 sources to IPv6 destinations, IPv4 to IPv4. Each
-                                    family named here needs a destination of that family.
-                                  '';
-                                };
+                          # The other side: single hosts or networks of either
+                          # family, read back as networks. Address first: a bare
+                          # address is not valid CIDR, so trying the network type
+                          # first would throw instead of falling through.
+                          hostsOrNetworks = nonEmptyListOf (eitherFamily {
+                            ipv6 = either (singleHostWithin null) (networkWith {version = 6;});
+                            ipv4 = either (addressWith {
+                              version = 4;
+                              within = null;
+                              singleHost = true;
+                            }) (networkWith {version = 4;});
+                          });
 
-                                destinationAddresses = mkOption {
-                                  type = nonEmptyListOf (eitherFamily {
-                                    ipv6 = singleHostWithin null;
-                                    ipv4 = addressWith {
-                                      version = 4;
-                                      within = null;
-                                      singleHost = true;
-                                    };
-                                  });
-                                  example = literalExpression ''
-                                    with config.services.sigil.settings.containers.<group>.<uuid>.addresses;
-                                      [ ipv6.extra.gua.ssh ipv4.address ]
-                                  '';
-                                  description = ''
-                                    Which of the container's own addresses the traffic may reach,
-                                    IPv6 or IPv4. An address the container does not hold is an
-                                    error, and so is a family here without a source of that
-                                    family.
-                                  '';
-                                };
+                          asNetworks = map (address:
+                            if ip.isAddress address
+                            then ip.address.getNetwork address
+                            else address);
 
-                                allowedTraffic = mkOption {
-                                  type = nonEmptyListOf allowedTraffic;
-                                  example = literalExpression ''
-                                    [ { protocol = "tcp"; ports = [ 22 ]; } { protocol = "icmpv6"; } ]
-                                  '';
-                                  description = "What traffic is allowed, by protocol and destination port.";
-                                };
+                          # One incoming rule: traffic from any source, to any
+                          # destination, of any allowed kind.
+                          incomingRule = submodule {
+                            options = {
+                              sourceAddresses = mkOption {
+                                type = hostsOrNetworks;
+                                apply = asNetworks;
+                                example = ["::/0" "fd00:1:2:3::10" "0.0.0.0/0"];
+                                description = ''
+                                  Where the traffic may come from: IPv6 or IPv4 single-host
+                                  addresses or networks, as `lib.extra.ip` data or text.
+                                  They read back as networks, a single host as its /128 or
+                                  /32. Name remote containers through their hosts'
+                                  `services.sigil.settings.containers`.
+
+                                  Sources apply to the destinations of their own family:
+                                  IPv6 sources to IPv6 destinations, IPv4 to IPv4. Each
+                                  family named here needs a destination of that family.
+                                '';
+                              };
+
+                              destinationAddresses = mkOption {
+                                type = singleHosts;
+                                example = literalExpression ''
+                                  with config.services.sigil.settings.containers.<group>.<uuid>.addresses;
+                                    [ ipv6.extra.gua.ssh ipv4.address ]
+                                '';
+                                description = ''
+                                  Which of the container's own addresses the traffic may reach,
+                                  IPv6 or IPv4. An address the container does not hold is an
+                                  error, and so is a family here without a source of that
+                                  family.
+                                '';
+                              };
+
+                              inherit allowedTraffic;
+                            };
+                          };
+
+                          # One outgoing rule: the mirror of an incoming rule, from
+                          # the container's own addresses to anywhere.
+                          outgoingRule = submodule {
+                            options = {
+                              destinationAddresses = mkOption {
+                                type = hostsOrNetworks;
+                                apply = asNetworks;
+                                example = ["::/0" "0.0.0.0/0" "fd00:1:2::/48"];
+                                description = ''
+                                  Where the traffic may go: IPv6 or IPv4 single-host
+                                  addresses or networks, as `lib.extra.ip` data or text.
+                                  They read back as networks, a single host as its /128 or
+                                  /32.
+
+                                  Destinations apply to the sources of their own family.
+                                  IPv4 destinations need `addresses.ipv4.enable`.
+                                '';
+                              };
+
+                              inherit allowedTraffic;
+
+                              sourceAddresses = mkOption {
+                                type = nullOr singleHosts;
+                                default = null;
+                                example = literalExpression ''
+                                  with config.services.sigil.settings.containers.<group>.<uuid>.addresses;
+                                    [ ipv6.gua ipv4.address ]
+                                '';
+                                description = ''
+                                  Which of the container's own addresses the traffic may
+                                  come from, IPv6 or IPv4. `null` means all of them. An
+                                  address the container does not hold is an error, and so
+                                  is a family here without a destination of that family.
+                                '';
                               };
                             };
+                          };
                         in {
                           incoming = mkOption {
                             type = listOf incomingRule;
@@ -577,31 +613,56 @@ in {
                               container against them.
                             '';
                           };
+
+                          outgoing = mkOption {
+                            type = listOf outgoingRule;
+                            default = [];
+                            example = literalExpression ''
+                              [
+                                {
+                                  destinationAddresses = [ "::/0" "0.0.0.0/0" ];
+                                  allowedTraffic = [ { protocol = "tcp"; ports = [ 443 ]; } ];
+                                }
+                              ]
+                            '';
+                            description = ''
+                              Traffic this container starts, as rules of destinations,
+                              allowed traffic and, optionally, sources. A connection is
+                              allowed when one rule matches its source, its destination
+                              and its protocol and port. Replies to allowed connections,
+                              and to connections the container accepted, always pass.
+
+                              They cover everything the host forwards away from the
+                              container, to other hosts over the overlay as much as to
+                              the internet. Traffic to containers on the same host is
+                              decided by their incoming rules, and traffic to the host
+                              by its firewall.
+
+                              Checked, but not yet enforced.
+                            '';
+                          };
                         };
                       };
 
                       publish = mkOption {
-                        type = let
-                          portNumber = ints.between 1 65535;
-                        in
-                          listOf (submodule ({config, ...}: {
-                            options = {
-                              protocol = mkOption {
-                                type = enum ["tcp" "udp" "sctp"];
-                                description = "Protocol of the published port.";
-                              };
-                              port = mkOption {
-                                type = portNumber;
-                                description = "The port inside the container.";
-                              };
-                              hostPort = mkOption {
-                                type = portNumber;
-                                default = config.port;
-                                defaultText = literalExpression "port";
-                                description = "The port on the host's public IPv4 address.";
-                              };
+                        type = listOf (submodule ({config, ...}: {
+                          options = {
+                            protocol = mkOption {
+                              type = enum ["tcp" "udp" "sctp"];
+                              description = "Protocol of the published port.";
                             };
-                          }));
+                            port = mkOption {
+                              type = port;
+                              description = "The port inside the container.";
+                            };
+                            hostPort = mkOption {
+                              type = port;
+                              default = config.port;
+                              defaultText = literalExpression "port";
+                              description = "The port on the host's public IPv4 address.";
+                            };
+                          };
+                        }));
                         default = [];
                         example = literalExpression ''
                           [
@@ -999,29 +1060,43 @@ in {
                   |> filter (entry: isSubnetRouterAnycast entry.address)
                   |> map (entry: "${entry.container} (${entry.label})");
 
-                # A container's incoming rules, each labelled with its position.
-                incomingRules = container:
-                  container.rules.networkTraffic.incoming
-                  |> imap0 (index: rule: rule // {label = "${container.group}/${container.mid} rules.networkTraffic.incoming.${toString index}";});
+                # A container's rules in one direction, each labelled with its
+                # position.
+                rulesOf = direction: container:
+                  container.rules.networkTraffic.${direction}
+                  |> imap0 (index: rule: rule // {label = "${container.group}/${container.mid} rules.networkTraffic.${direction}.${toString index}";});
 
-                # Destinations the container does not hold. Its own addresses
-                # come from addressEntries, which skips unresolvable ones,
-                # and its IPv4 address.
-                foreignDestinations = containers.lib.mapToList (container: let
-                  own =
-                    (addressEntries container |> map (entry: ip.toCompressed entry.address))
-                    ++ optional (container.addresses.ipv4.address != null) (ip.toCompressed container.addresses.ipv4.address);
-                in
-                  incomingRules container
-                  |> concatMap (rule:
-                    rule.destinationAddresses
-                    |> filter (address: !(elem (ip.toCompressed address) own))
-                    |> map (address: "  ${rule.label}: ${ip.toCompressed address}")));
+                allRules = container: rulesOf "incoming" container ++ rulesOf "outgoing" container;
+
+                # The addresses a container holds: those from addressEntries,
+                # which skips unresolvable ones, and its IPv4 address.
+                ownAddresses = container:
+                  (addressEntries container |> map (entry: ip.toCompressed entry.address))
+                  ++ optional (container.addresses.ipv4.address != null) (ip.toCompressed container.addresses.ipv4.address);
+
+                # Addresses on the container's side of its rules that it does
+                # not hold: incoming destinations, outgoing sources.
+                notHeld = direction: side:
+                  containers.lib.mapToList (container: let
+                    own = ownAddresses container;
+                  in
+                    rulesOf direction container
+                    |> concatMap (rule:
+                      (
+                        if rule.${side} == null
+                        then []
+                        else rule.${side}
+                      )
+                      |> filter (address: !(elem (ip.toCompressed address) own))
+                      |> map (address: "  ${rule.label}: ${ip.toCompressed address}")));
+
+                foreignDestinations = notHeld "incoming" "destinationAddresses";
+                foreignSources = notHeld "outgoing" "sourceAddresses";
 
                 # Missing ports where the protocol has them, ports where it has
                 # none, and ranges that run backwards.
                 portErrors = containers.lib.mapToList (container:
-                  incomingRules container
+                  allRules container
                   |> concatMap (rule:
                     rule.allowedTraffic
                     |> imap0 (index: traffic: let
@@ -1034,25 +1109,43 @@ in {
                       ++ map (range: "${where}: range ${toString range.from}-${toString range.to} runs backwards") backwards)
                     |> concatLists));
 
+                families = ["ipv6" "ipv4"];
+
+                familyName = {
+                  ipv6 = "IPv6";
+                  ipv4 = "IPv4";
+                };
+
+                familiesOf = addresses: families |> filter (family: any (address: ipFamily address == family) addresses);
+
                 # Sources and destinations are paired by family. A source or
                 # destination without a partner of its family, or ICMP without
-                # its family's pair, would silently match nothing.
-                familyErrors = containers.lib.mapToList (container:
-                  incomingRules container
+                # its family's pair, would silently match nothing. Outgoing
+                # rules without sources take the families of the container's
+                # own addresses: IPv6 always, IPv4 once enabled.
+                familyErrors = containers.lib.mapToList (container: let
+                  ownFamilies = ["ipv6"] ++ optional (container.addresses.ipv4.address != null) "ipv4";
+                in
+                  allRules container
                   |> concatMap (rule: let
-                    families = ["ipv6" "ipv4"];
-                    familyName = {
-                      ipv6 = "IPv6";
-                      ipv4 = "IPv4";
-                    };
-                    inSources = family: any (address: ipFamily address == family) rule.sourceAddresses;
-                    inDestinations = family: any (address: ipFamily address == family) rule.destinationAddresses;
-                    pairs = filter (family: inSources family && inDestinations family) families;
+                    implicitSources = rule.sourceAddresses == null;
+                    sources =
+                      if implicitSources
+                      then ownFamilies
+                      else familiesOf rule.sourceAddresses;
+                    destinations = familiesOf rule.destinationAddresses;
+                    pairs = filter (family: elem family destinations) sources;
                   in
                     (families
-                      |> concatMap (family:
-                        optional (inSources family && !inDestinations family) "  ${rule.label}: ${familyName.${family}} sources but no ${familyName.${family}} destination"
-                        ++ optional (inDestinations family && !inSources family) "  ${rule.label}: ${familyName.${family}} destinations but no ${familyName.${family}} source"))
+                      |> concatMap (family: let
+                        name = familyName.${family};
+                      in
+                        optional (!implicitSources && elem family sources && !(elem family destinations)) "  ${rule.label}: ${name} sources but no ${name} destination"
+                        ++ optional (elem family destinations && !(elem family sources)) (
+                          if implicitSources
+                          then "  ${rule.label}: ${name} destinations need addresses.${family}.enable"
+                          else "  ${rule.label}: ${name} destinations but no ${name} source"
+                        )))
                     ++ (rule.allowedTraffic
                       |> imap0 (index: traffic:
                         optional (icmpFamilies ? ${traffic.protocol} && !(elem icmpFamilies.${traffic.protocol} pairs))
@@ -1170,6 +1263,10 @@ in {
                 {
                   assertion = foreignDestinations == [];
                   message = concatStringsSep "\n" (["sigil: traffic rules name destinations their container does not hold:"] ++ foreignDestinations);
+                }
+                {
+                  assertion = foreignSources == [];
+                  message = concatStringsSep "\n" (["sigil: outgoing traffic rules name sources their container does not hold:"] ++ foreignSources);
                 }
                 {
                   assertion = portErrors == [];
