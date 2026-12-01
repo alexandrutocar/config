@@ -12,15 +12,29 @@
 in let
   # LINK-LOCAL ADDRESSING
   # ---------------------
-  # Every veth (host ve-* <-> container host0) is its own fe80::/64, so the
-  # same two addresses repeat on each of them.
-  # Built from the link network, so each carries /64 and lies within fe80::/10.
+  # Every veth (host ve-* <-> container host0) is its own link, so the same
+  # addresses repeat on each of them. Each end is the other's gateway.
   # Handed to the containers as `sigil.linkLocal`.
-  linkLocal = let
-    on = lib.extra.ip.network.hostAddress (lib.extra.ip.network.fromCIDR 6 "fe80::/64");
-  in {
-    host = on "::1"; # ve-* end on the host
-    container = on "::c"; # host0 end in the container
+  linkLocal = {
+    # Each veth is its own fe80::/64. Built from the link network, so each
+    # address carries /64 and lies within fe80::/10.
+    ipv6 = let
+      on = lib.extra.ip.network.hostAddress (lib.extra.ip.network.fromCIDR 6 "fe80::/64");
+    in {
+      host = on "::1"; # ve-* end on the host
+      container = on "::c"; # host0 end in the container
+    };
+
+    # Only on the veths of containers with IPv4. Single hosts (/32) within
+    # 169.254.0.0/16: a shared /16 would put the same network on every veth.
+    ipv4 = let
+      on = hostPart:
+        lib.extra.ip.address.singleHostRoute
+        (lib.extra.ip.network.hostAddress (lib.extra.ip.network.fromCIDR 4 "169.254.0.0/16") hostPart);
+    in {
+      host = on "0.0.0.1"; # ve-* end on the host
+      container = on "0.0.0.2"; # host0 end in the container
+    };
   };
 
   # TRAFFIC RULE RENDERING
@@ -709,7 +723,7 @@ in {
     inherit (lib.attrsets) attrValues filterAttrs mapAttrsToList mergeAttrsList;
     inherit (lib.lists) all concatLists concatMap elem filter groupBy imap0 length optional singleton unique;
     inherit (lib.modules) mkIf mkMerge;
-    inherit (lib.strings) concatStringsSep;
+    inherit (lib.strings) concatStringsSep optionalString;
   in let
     # Flat container list, evaluating each container
     # exactly once and carrying the result along.
@@ -732,6 +746,15 @@ in {
         mapToList = f: concatMap f all;
       };
     };
+
+    # Addresses of the containers with IPv4. Everything IPv4 is generated
+    # only while there are any, so hosts without them stay as they are.
+    ipv4Addresses =
+      containers.all
+      |> filter (container: container.addresses.ipv4.address != null)
+      |> map (container: ip.toCompressed container.addresses.ipv4.address);
+
+    hasIPv4 = ipv4Addresses != [];
   in
     mkIf cfg.enable (mkMerge [
       (
@@ -949,9 +972,16 @@ in {
               systemd = {
                 network = {
                   config = {
-                    networkConfig = {
-                      IPv6Forwarding = true;
-                    };
+                    networkConfig = mkMerge [
+                      {
+                        IPv6Forwarding = true;
+                      }
+                      # Only switched on, never off. While a container has
+                      # IPv4, HOST FILTERING drops all other forwarded IPv4.
+                      (mkIf hasIPv4 {
+                        IPv4Forwarding = true;
+                      })
+                    ];
                   };
                 };
               };
@@ -1050,18 +1080,24 @@ in {
                         Name = systemd-nspawn.ve.altname container.mid;
                         Kind = "veth";
                       };
-                      addresses = [
-                        {
-                          Address = linkLocal.host |> ip.toCIDR;
-                        }
-                      ];
-                      # Container addresses are /128 by type, so toCIDR yields host routes.
+                      addresses =
+                        [
+                          {
+                            Address = linkLocal.ipv6.host |> ip.toCIDR;
+                          }
+                        ]
+                        ++ optional (container.addresses.ipv4.address != null) {
+                          Address = linkLocal.ipv4.host |> ip.toCIDR;
+                        };
+                      # Container addresses are /128 and /32 by type, so toCIDR
+                      # yields host routes.
                       routes = let
                         inherit (container.addresses.ipv6) ula gua extra;
+                        ipv4 = container.addresses.ipv4.address;
 
                         guaRoute = address: {
                           Destination = address |> ip.toCIDR;
-                          Gateway = linkLocal.container |> ip.toCompressed;
+                          Gateway = linkLocal.ipv6.container |> ip.toCompressed;
                           GatewayOnLink = true;
                         };
 
@@ -1070,11 +1106,21 @@ in {
                           // {
                             PreferredSource = cfg.settings.network.hostAddress |> ip.toCompressed;
                           };
+
+                        # The host reaches the container from its link-local
+                        # end, the one address it holds on every such veth.
+                        ipv4Route = address: {
+                          Destination = address |> ip.toCIDR;
+                          Gateway = linkLocal.ipv4.container |> ip.toCompressed;
+                          GatewayOnLink = true;
+                          PreferredSource = linkLocal.ipv4.host |> ip.toCompressed;
+                        };
                       in
                         optional (gua != null) (guaRoute gua)
                         ++ [(ulaRoute ula)]
                         ++ map guaRoute (attrValues extra.gua)
-                        ++ map ulaRoute (attrValues extra.ula);
+                        ++ map ulaRoute (attrValues extra.ula)
+                        ++ optional (ipv4 != null) (ipv4Route ipv4);
                     };
                   });
                 };
@@ -1126,8 +1172,9 @@ in {
                     # container's link-local address is in use.
                     iifname "ve-*" ip6 saddr :: icmpv6 type { nd-neighbor-solicit, mld-listener-report, mld2-listener-report } accept
 
-                    # From a container: its own addresses or link-local only.
-                    # Containers have no IPv4, so all IPv4 is dropped here too.
+                    # From a container: its own addresses or IPv6 link-local
+                    # only. A container without IPv4 has no route back over
+                    # its veth, so all of its IPv4 is dropped here too.
                     iifname "ve-*" fib saddr . iif oif missing counter name forged-on-veth drop
 
                     # To a container's address: only through its own veth.
@@ -1136,6 +1183,46 @@ in {
                 '';
               };
             }
+            (mkIf hasIPv4 {
+              # IPV4
+              # ----
+              # Only while a container has IPv4, so hosts without any keep
+              # their ruleset. Shares the `inet sigil` table and its counters.
+              #
+              # Source validation as for IPv6. The container's link-local end
+              # (169.254.0.2) is never a valid source: the host has no route
+              # to it, since it repeats on every veth.
+              #
+              # Forwarding: the host forwards IPv4 to containers, where
+              # HOST FILTERING applies their traffic rules, and replies.
+              # Nothing else, so containers start no IPv4 connections of
+              # their own yet.
+              networking.nftables.tables.sigil.content = ''
+                counter foreign-ipv4 {
+                  comment "forwarded IPv4 that is not to a container, nor a reply"
+                }
+
+                set container-ipv4-addresses {
+                  type ipv4_addr
+                  elements = { ${concatStringsSep ", " ipv4Addresses} }
+                }
+
+                chain validate-source-ipv4 {
+                  type filter hook prerouting priority raw; policy accept;
+
+                  ip saddr @container-ipv4-addresses fib saddr . iif oif missing counter name forged-container-address drop
+                }
+
+                chain filter-ipv4 {
+                  type filter hook forward priority filter; policy accept;
+
+                  meta nfproto != ipv4 accept
+                  ct state established,related accept
+                  ip daddr @container-ipv4-addresses accept
+                  counter name foreign-ipv4 drop
+                }
+              '';
+            })
             {
               # HOST FILTERING
               # --------------
@@ -1144,6 +1231,10 @@ in {
               # the `inet sigil` table with source validation.
               networking.nftables.tables.sigil.content = let
                 drop = "drop";
+
+                # Appended to the IPv6 line, so hosts without IPv4 containers
+                # keep the same ruleset, blank lines included.
+                ipv4NotForAContainer = optionalString hasIPv4 "\n  ip daddr != @container-ipv4-addresses accept";
               in ''
                 counter undeclared-incoming {
                   comment "forwarded to a container, allowed by no traffic rule"
@@ -1157,7 +1248,7 @@ in {
                   type filter hook forward priority filter; policy accept;
 
                   # Not for a container: left to the host's other rules.
-                  ip6 daddr != @container-addresses accept
+                  ip6 daddr != @container-addresses accept${ipv4NotForAContainer}
 
                   # Replies to allowed connections, and their ICMPv6 errors.
                   ct state established,related accept
