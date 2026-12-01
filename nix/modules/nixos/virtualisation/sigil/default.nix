@@ -59,12 +59,13 @@ in let
 
   # TRAFFIC RULE RENDERING
   # ----------------------
-  # A container's incoming rules as nftables rules: one counted accept per
-  # allowed traffic of each rule and address family, labelled with its place
-  # in the container's rules. A rule's sources and destinations are paired
-  # by family. The host's forward chain and the container's own firewall use
-  # the same lines.
-  incomingRuleLines = container: let
+  # A container's traffic rules in one direction as nftables rules: one
+  # counted accept per allowed traffic of each rule and address family,
+  # labelled with its place in the container's rules. A rule's sources and
+  # destinations are paired by family. For incoming rules, the host's
+  # forward chain and the container's own firewall use the same lines.
+  ruleLines = direction: container: let
+    inherit (lib.attrsets) attrValues;
     inherit (lib.extra) ip;
     inherit (lib.lists) concatLists concatMap elem filter imap0 optional optionals;
     inherit (lib.strings) concatStringsSep;
@@ -92,14 +93,41 @@ in let
       };
     };
 
-    # A source list holding the family's anywhere matches anything, so it
-    # needs no match. The destination match still keeps to the family.
-    matchSources = family: sources: let
-      cidrs = map ip.toCIDR sources;
+    # The container's own side, as single hosts. Always matched, so it
+    # keeps the line to its family.
+    matchOwn = family: field: addresses: "${family.keyword} ${field} ${setOf (map ip.toCompressed addresses)} ";
+
+    # The other side, as networks. A list holding the family's anywhere
+    # matches anything, so it needs no match.
+    matchOther = family: field: networks: let
+      cidrs = map ip.toCIDR networks;
     in
       if elem family.anywhere cidrs
       then ""
-      else "${family.keyword} saddr ${setOf cidrs} ";
+      else "${family.keyword} ${field} ${setOf cidrs} ";
+
+    # Outgoing rules without sources cover all of the container's
+    # addresses.
+    ownAddresses = let
+      inherit (container.addresses.ipv6) ula gua extra;
+      inherit (container.addresses.ipv4) address;
+    in
+      [ula]
+      ++ optional (gua != null) gua
+      ++ attrValues extra.ula
+      ++ attrValues extra.gua
+      ++ optional (address != null) address;
+
+    # Source match first, then destination match.
+    match = {
+      incoming = family: sources: destinations: matchOther family "saddr" sources + matchOwn family "daddr" destinations;
+      outgoing = family: sources: destinations: matchOwn family "saddr" sources + matchOther family "daddr" destinations;
+    };
+
+    sourcesOf = rule:
+      if rule.sourceAddresses == null
+      then ownAddresses
+      else rule.sourceAddresses;
 
     matchTraffic = traffic:
       if traffic.protocol == "icmpv6"
@@ -111,22 +139,21 @@ in let
     # ICMP belongs to one family; ports work in both.
     fits = name: traffic: (icmpFamilies.${traffic.protocol} or name) == name;
   in
-    container.rules.networkTraffic.incoming
+    container.rules.networkTraffic.${direction}
     |> imap0 (ruleIndex: rule:
       ["ipv6" "ipv4"]
       |> concatMap (name: let
         family = families.${name};
-        sources = filter (address: ipFamily address == name) rule.sourceAddresses;
+        sources = filter (address: ipFamily address == name) (sourcesOf rule);
         destinations = filter (address: ipFamily address == name) rule.destinationAddresses;
       in
         optionals (sources != [] && destinations != []) (
           rule.allowedTraffic
           |> imap0 (trafficIndex: traffic:
             optional (fits name traffic) (
-              matchSources family sources
-              + "${family.keyword} daddr ${setOf (map ip.toCompressed destinations)} "
+              match.${direction} family sources destinations
               + "${matchTraffic traffic} counter accept "
-              + ''comment "${container.group}/${container.mid} incoming.${toString ruleIndex}.allowedTraffic.${toString trafficIndex}${family.suffix}"''
+              + ''comment "${container.group}/${container.mid} ${direction}.${toString ruleIndex}.allowedTraffic.${toString trafficIndex}${family.suffix}"''
             ))
           |> concatLists
         )))
@@ -142,7 +169,7 @@ in {
     inherit (lib.lists) any optional optionals singleton;
     inherit (lib.modules) mkBefore;
     inherit (lib.options) literalExpression mkEnableOption mkOption;
-    inherit (lib.types) attrsOf deferredModule either enum listOf nonEmptyListOf nullOr port str submodule;
+    inherit (lib.types) attrsOf bool deferredModule either enum listOf nonEmptyListOf nullOr port str submodule;
     inherit (lib.strings) concatStringsSep substring;
     inherit (lib.trivial) fromHexString;
 
@@ -638,7 +665,10 @@ in {
                               decided by their incoming rules, and traffic to the host
                               by its firewall.
 
-                              Checked, but not yet enforced.
+                              Undeclared traffic is rejected and counted in the host's
+                              `undeclared-outgoing` counter. IPv6 is only counted until
+                              `services.sigil.settings.network.enforceOutgoingRules` is
+                              set.
                             '';
                           };
                         };
@@ -766,7 +796,7 @@ in {
                                 # firewall's input-allow chain next to any openings set
                                 # by hand. They only accept, so nothing set by hand
                                 # stops working.
-                                networking.firewall.extraInputRules = concatStringsSep "\n" (incomingRuleLines config);
+                                networking.firewall.extraInputRules = concatStringsSep "\n" (ruleLines "incoming" config);
                               })
                             ];
 
@@ -927,6 +957,22 @@ in {
                 When null, nothing can be published.
               '';
             };
+          };
+
+          enforceOutgoingRules = mkOption {
+            type = bool;
+            default = false;
+            example = true;
+            description = ''
+              Whether to reject outgoing IPv6 that no outgoing traffic rule
+              (`rules.networkTraffic.outgoing`) allows. Until set, it is
+              accepted and counted in the `undeclared-outgoing` counter, so
+              the rules can be written from what the counter shows.
+              Undeclared outgoing IPv4 is always rejected.
+
+              A staging switch: it goes away once every host's containers
+              declare their outgoing traffic.
+            '';
           };
         };
       };
@@ -1540,12 +1586,12 @@ in {
               # to it, since it repeats on every veth.
               #
               # Forwarding: the host forwards IPv4 to containers, where
-              # HOST FILTERING applies their traffic rules, and replies.
-              # Nothing else, so containers start no IPv4 connections of
-              # their own yet.
+              # HOST FILTERING applies their incoming rules, from them,
+              # where OUTGOING FILTERING applies their outgoing rules, and
+              # replies. Nothing else.
               networking.nftables.tables.sigil.content = ''
                 counter foreign-ipv4 {
-                  comment "forwarded IPv4 that is not to a container, nor a reply"
+                  comment "forwarded IPv4 that is neither to nor from a container, nor a reply"
                 }
 
                 set container-ipv4-addresses {
@@ -1565,6 +1611,7 @@ in {
                   meta nfproto != ipv4 accept
                   ct state established,related accept
                   ip daddr @container-ipv4-addresses accept
+                  ip saddr @container-ipv4-addresses accept
                   counter name foreign-ipv4 drop
                 }
               '';
@@ -1625,9 +1672,67 @@ in {
                   # ICMPv6 errors that IPv6 needs to work (path MTU among them).
                   icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem } accept
 
-                  ${concatStringsSep "\n  " (containers.lib.mapToList incomingRuleLines)}
+                  ${concatStringsSep "\n  " (containers.lib.mapToList (ruleLines "incoming"))}
 
                   counter name undeclared-incoming ${drop}
+                }
+              '';
+            }
+            {
+              # OUTGOING FILTERING
+              # ------------------
+              # Forwarded traffic from container addresses must be allowed by
+              # an outgoing rule of the container holding the source. Not to
+              # containers on this host, which HOST FILTERING decides by
+              # their incoming rules. Traffic to the host itself is never
+              # forwarded, so its firewall decides. Source validation has
+              # made sure a container's address comes from that container.
+              #
+              # Undeclared traffic is rejected, so programs fail at once
+              # instead of waiting for a timeout. Outgoing IPv6 is only
+              # counted until settings.network.enforceOutgoingRules is set.
+              networking.nftables.tables.sigil.content = let
+                reject = [
+                  "meta l4proto tcp counter name undeclared-outgoing reject with tcp reset"
+                  "counter name undeclared-outgoing reject with icmpx admin-prohibited"
+                ];
+
+                undeclared =
+                  if cfg.settings.network.enforceOutgoingRules
+                  then reject
+                  else map (line: "meta nfproto ipv4 ${line}") reject ++ ["counter name undeclared-outgoing accept"];
+
+                # Without IPv4 containers, no IPv4 is from a container: source
+                # validation drops what they send.
+                ipv4NotFromAContainer =
+                  if hasIPv4
+                  then "\n  ip saddr != @container-ipv4-addresses accept"
+                  else "\n  meta nfproto ipv4 accept";
+                ipv4ToAContainer = optionalString hasIPv4 "\n  ip daddr @container-ipv4-addresses accept";
+              in ''
+                counter undeclared-outgoing {
+                  comment "forwarded from a container, allowed by no outgoing rule"
+                }
+
+                chain filter-outgoing {
+                  type filter hook forward priority filter; policy accept;
+
+                  # Not from a container: left to the host's other rules.
+                  ip6 saddr != @container-addresses accept${ipv4NotFromAContainer}
+
+                  # Replies, to the container's own connections and to those
+                  # it accepted, and their ICMPv6 errors.
+                  ct state established,related accept
+
+                  # ICMPv6 errors that IPv6 needs to work (path MTU among them).
+                  icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem } accept
+
+                  # To a container on this host: left to HOST FILTERING.
+                  ip6 daddr @container-addresses accept${ipv4ToAContainer}
+
+                  ${concatStringsSep "\n  " (containers.lib.mapToList (ruleLines "outgoing"))}
+
+                  ${concatStringsSep "\n  " undeclared}
                 }
               '';
             }
