@@ -153,7 +153,8 @@ in let
   # TYPES
   # -----
   types = let
-    inherit (super.types) strMatching;
+    inherit (super.options) mkOption;
+    inherit (super.types) port strMatching submodule;
   in {
     ip = adts.ip.types;
 
@@ -179,6 +180,20 @@ in let
       */
       hex = strMatching "\#[0-9a-fA-F]{6}";
       bin = strMatching "0x[0-9a-fA-F]{6}";
+    };
+
+    # A port range, `{ from; to; }`, both ends included.
+    portRange = submodule {
+      options = {
+        from = mkOption {
+          type = port;
+          description = "First port of the range.";
+        };
+        to = mkOption {
+          type = port;
+          description = "Last port of the range, included. Not below `from`.";
+        };
+      };
     };
   };
 
