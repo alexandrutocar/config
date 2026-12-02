@@ -543,7 +543,10 @@ in let
 
   # SIGIL
   # -----
-  sigil = {
+  sigil = let
+    inherit (adts) ip;
+    inherit (super.lists) concatMap;
+  in {
     shortPathToContainers = config: config.services.sigil.settings.containers;
 
     getConfig = ctrCfg: ctrCfg.evaluation.config;
@@ -551,6 +554,28 @@ in let
     getGUA = ctrCfg: ctrCfg.addresses.ipv6.gua;
 
     getULA = ctrCfg: ctrCfg.addresses.ipv6.ula;
+
+    toInternet = families: {
+      excludedDestinationAddresses ? [],
+      sourceAddresses ? null,
+      allowedTraffic,
+    }: (let
+      internet = {
+        ipv6 = {
+          excludedDestinationAddresses = [];
+          destinationAddresses = ip.ranges.ipv6.globalUnicast;
+        };
+        ipv4 = {
+          excludedDestinationAddresses = with ip.ranges.ipv4;
+            private ++ sharedAddressSpace ++ loopback ++ linkLocal ++ documentation ++ benchmarking ++ multicast;
+          destinationAddresses = ["0.0.0.0/0"];
+        };
+      };
+    in {
+      inherit allowedTraffic sourceAddresses;
+      excludedDestinationAddresses = excludedDestinationAddresses ++ concatMap (family: internet.${family}.excludedDestinationAddresses) families;
+      destinationAddresses = concatMap (family: internet.${family}.destinationAddresses) families;
+    });
   };
 
   # STRINGS
