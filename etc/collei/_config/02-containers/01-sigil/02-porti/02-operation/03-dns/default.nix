@@ -5,8 +5,9 @@
 }: let
   inherit (lib.extra) url;
   inherit (lib.extra.files.list) recursive;
-  inherit (lib.extra.sigil) getConfig getGUA shortPathToContainers;
+  inherit (lib.extra.sigil) getConfig shortPathToContainers;
   inherit (lib.extra.trivial) mapPipeline;
+  inherit (lib.lists) concatMap unique;
   inherit (lib.modules) mkAfter;
 in let
   targetConfig = getConfig target;
@@ -23,6 +24,12 @@ in {
         containers = {
           porti = {
             ${mid} = {
+              addresses = {
+                ipv4 = {
+                  enable = true;
+                };
+              };
+
               modules = recursive ./_config;
 
               nspawn = {
@@ -31,29 +38,35 @@ in {
                 ];
               };
 
-              rules = {
+              rules = let
+                dns = {
+                  ports =
+                    targetConfig.services.nsd.settings.server.interface
+                    |> mapPipeline (with url.interface; [fromNLnetLabs getPort])
+                    |> unique;
+                  protocols = ["tcp" "udp"];
+                };
+              in {
                 networkTraffic = {
                   incoming = [
                     {
-                      destinationAddresses = [(target |> getGUA)];
-
-                      allowedTraffic = let
-                        ports = targetConfig.services.nsd.settings.server.interface |> mapPipeline (with url.interface; [fromNLnetLabs getPort]);
-                      in [
-                        {
-                          protocol = "tcp";
-                          inherit ports;
-                        }
-                        {
-                          protocol = "udp";
-                          inherit ports;
-                        }
+                      destinationAddresses = with target.addresses; [
+                        ipv4.address
+                        ipv6.gua
                       ];
 
-                      sourceAddresses = ["::/0"];
+                      allowedTraffic =
+                        dns.protocols
+                        |> map (protocol: {
+                          inherit (dns) ports;
+                          inherit protocol;
+                        });
+
+                      sourceAddresses = ["0.0.0.0/0" "::/0"];
                     }
                   ];
                 };
+                publishedPorts = dns.ports |> concatMap (port: dns.protocols |> map (protocol: {inherit protocol port;}));
               };
             };
           };
