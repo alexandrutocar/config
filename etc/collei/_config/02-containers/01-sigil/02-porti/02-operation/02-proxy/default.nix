@@ -6,7 +6,7 @@
 }: let
   inherit (lib.alias) resolvers;
   inherit (lib.extra.files.list) recursive;
-  inherit (lib.extra.sigil) getULA shortPathToContainers;
+  inherit (lib.extra.sigil) getULA shortPathToContainers toInternet;
   inherit (lib.modules) mkAfter;
 in let
   fischlContainers = shortPathToContainers self.nixosConfigurations.fischl.config;
@@ -198,15 +198,7 @@ in {
                         ipv6.gua
                       ];
                     }
-                    {
-                      destinationAddresses = [
-                        # ────────────────────────────────────────────────────────────────────────
-                        # NOTE: Let's Encrypt does not guarantee stable address ranges.
-                        # ────────────────────────────────────────────────────────────────────────
-                        "0.0.0.0/0"
-                        "::/0"
-                      ];
-
+                    (toInternet ["ipv4" "ipv6"] {
                       allowedTraffic = [
                         {
                           protocol = "tcp";
@@ -218,7 +210,7 @@ in {
                         ipv4.address
                         ipv6.gua
                       ];
-                    }
+                    })
                   ];
                 };
               };

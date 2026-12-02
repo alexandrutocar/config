@@ -4,7 +4,7 @@
   ...
 }: let
   inherit (lib.extra.files.list) recursive;
-  inherit (lib.extra.sigil) getConfig getULA shortPathToContainers;
+  inherit (lib.extra.sigil) getConfig getULA shortPathToContainers toInternet;
   inherit (lib.modules) mkAfter;
   inherit (lib.strings) toInt;
 in let
@@ -63,9 +63,7 @@ in {
                     }
                   ];
                   outgoing = [
-                    {
-                      destinationAddresses = ["0.0.0.0/0" "::/0"];
-
+                    (toInternet ["ipv4" "ipv6"] {
                       allowedTraffic = [
                         {
                           protocol = "tcp";
@@ -77,7 +75,7 @@ in {
                         ipv4.address
                         ipv6.gua
                       ];
-                    }
+                    })
                   ];
                 };
               };

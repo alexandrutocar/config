@@ -4,7 +4,7 @@
   ...
 }: let
   inherit (lib.extra.files.list) recursive;
-  inherit (lib.extra.sigil) shortPathToContainers;
+  inherit (lib.extra.sigil) shortPathToContainers toInternet;
   inherit (lib.modules) mkAfter;
 in let
   containers = shortPathToContainers config;
@@ -46,9 +46,7 @@ in {
               rules = {
                 networkTraffic = {
                   outgoing = [
-                    {
-                      destinationAddresses = ["0.0.0.0/0" "::/0"];
-
+                    (toInternet ["ipv4" "ipv6"] {
                       allowedTraffic = [
                         {
                           protocol = "tcp";
@@ -60,7 +58,7 @@ in {
                         ipv4.address
                         ipv6.gua
                       ];
-                    }
+                    })
                   ];
                 };
               };

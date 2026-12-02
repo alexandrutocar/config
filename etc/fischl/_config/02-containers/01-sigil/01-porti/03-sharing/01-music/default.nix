@@ -8,7 +8,7 @@
   inherit (lib.alias) resolvers;
   inherit (lib.extra.cs.systemd) credentialsDirectory mkSetCredentialEncrypted;
   inherit (lib.extra.files.list) recursive;
-  inherit (lib.extra.sigil) getConfig getULA shortPathToContainers;
+  inherit (lib.extra.sigil) getConfig getULA shortPathToContainers toInternet;
   inherit (lib.meta) getExe;
   inherit (lib.modules) mkAfter mkMerge;
 in let
@@ -215,22 +215,18 @@ in {
                         target.addresses.ipv4.address
                       ];
                     }
-                    {
-                      destinationAddresses = ["0.0.0.0/0"];
-
+                    (toInternet ["ipv4"] {
                       allowedTraffic = [
                         {
                           protocol = "tcp";
-                          ports = [
-                            443
-                          ];
+                          ports = [443];
                         }
                       ];
 
-                      sourceAddresses = [
-                        target.addresses.ipv4.address
+                      sourceAddresses = with target.addresses; [
+                        ipv4.address
                       ];
-                    }
+                    })
                   ];
                 };
               };

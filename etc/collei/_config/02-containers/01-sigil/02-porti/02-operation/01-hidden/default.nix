@@ -4,7 +4,7 @@
   ...
 }: let
   inherit (lib.extra.files.list) recursive;
-  inherit (lib.extra.sigil) getGUA shortPathToContainers;
+  inherit (lib.extra.sigil) shortPathToContainers toInternet;
   inherit (lib.modules) mkAfter;
 in let
   containers = shortPathToContainers config;
@@ -19,6 +19,12 @@ in {
         containers = {
           porti = {
             ${mid} = {
+              addresses = {
+                ipv4 = {
+                  enable = true;
+                };
+              };
+
               modules = recursive ./_config;
 
               nspawn = {
@@ -37,21 +43,14 @@ in {
               rules = {
                 networkTraffic = {
                   outgoing = [
-                    {
-                      destinationAddresses = [
-                        # ────────────────────────────────────────────────────────────────────────
-                        # NOTE: Relay's addresses change.
-                        # ────────────────────────────────────────────────────────────────────────
-                        "::/0"
-                      ];
-
+                    (toInternet ["ipv4" "ipv6"] {
                       allowedTraffic = [
                         {
                           protocol = "tcp";
+                          # ────────────────────────────────────────────────────────────────────────
+                          # NOTE: Ports are picked by relay operators.
+                          # ────────────────────────────────────────────────────────────────────────
                           ports = [
-                            # ────────────────────────────────────────────────────────────────────────
-                            # NOTE: Ports are picked by relay operators.
-                            # ────────────────────────────────────────────────────────────────────────
                             {
                               from = 1;
                               to = 65535;
@@ -60,8 +59,8 @@ in {
                         }
                       ];
 
-                      sourceAddresses = [(target |> getGUA)];
-                    }
+                      sourceAddresses = with target.addresses; [ipv4.address ipv6.gua];
+                    })
                   ];
                 };
               };
