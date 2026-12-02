@@ -21,6 +21,8 @@
       enable = true;
       settings = {
         # General
+        AddressFamily = "inet6";
+
         Protocol = 2;
 
         Banner = "/state/etc/ssh/banner";
