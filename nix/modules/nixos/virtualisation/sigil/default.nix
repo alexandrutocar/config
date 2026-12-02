@@ -68,7 +68,7 @@ in let
     inherit (lib.attrsets) attrValues;
     inherit (lib.extra) ip;
     inherit (lib.lists) concatLists concatMap elem filter imap0 optional optionals;
-    inherit (lib.strings) concatStringsSep;
+    inherit (lib.strings) concatStringsSep optionalString;
 
     # nft merges duplicate and overlapping elements of a set.
     setOf = elements: "{ ${concatStringsSep ", " elements} }";
@@ -118,6 +118,11 @@ in let
       ++ attrValues extra.gua
       ++ optional (address != null) address;
 
+    # Networks excluded from the destinations, as a negated match. Only
+    # outgoing rules have them; without any, a line reads as before.
+    matchExcluded = family: field: networks:
+      optionalString (networks != []) "${family.keyword} ${field} != ${setOf (map ip.toCIDR networks)} ";
+
     # Source match first, then destination match.
     match = {
       incoming = family: sources: destinations: matchOther family "saddr" sources + matchOwn family "daddr" destinations;
@@ -146,12 +151,14 @@ in let
         family = families.${name};
         sources = filter (address: ipFamily address == name) (sourcesOf rule);
         destinations = filter (address: ipFamily address == name) rule.destinationAddresses;
+        excluded = filter (address: ipFamily address == name) (rule.excludedDestinationAddresses or []);
       in
         optionals (sources != [] && destinations != []) (
           rule.allowedTraffic
           |> imap0 (trafficIndex: traffic:
             optional (fits name traffic) (
               match.${direction} family sources destinations
+              + matchExcluded family "daddr" excluded
               + "${matchTraffic traffic} counter accept "
               + ''comment "${container.group}/${container.mid} ${direction}.${toString ruleIndex}.allowedTraffic.${toString trafficIndex}${family.suffix}"''
             ))
@@ -527,14 +534,16 @@ in {
                           # family, read back as networks. Address first: a bare
                           # address is not valid CIDR, so trying the network type
                           # first would throw instead of falling through.
-                          hostsOrNetworks = nonEmptyListOf (eitherFamily {
+                          hostOrNetwork = eitherFamily {
                             ipv6 = either (singleHostWithin null) (networkWith {version = 6;});
                             ipv4 = either (addressWith {
                               version = 4;
                               within = null;
                               singleHost = true;
                             }) (networkWith {version = 4;});
-                          });
+                          };
+
+                          hostsOrNetworks = nonEmptyListOf hostOrNetwork;
 
                           asNetworks = map (address:
                             if ip.isAddress address
@@ -596,6 +605,27 @@ in {
 
                                   Destinations apply to the sources of their own family.
                                   IPv4 destinations need `addresses.ipv4.enable`.
+                                '';
+                              };
+
+                              excludedDestinationAddresses = mkOption {
+                                type = listOf hostOrNetwork;
+                                default = [];
+                                apply = asNetworks;
+                                example = literalExpression ''
+                                  with lib.extra.ip.ranges.ipv4; private ++ sharedAddressSpace ++ linkLocal
+                                '';
+                                description = ''
+                                  Where the traffic may not go, even though a destination
+                                  covers it: IPv6 or IPv4 single-host addresses or networks,
+                                  read back as networks. Mostly to narrow "anywhere"
+                                  (`0.0.0.0/0`) to the internet, leaving out private and
+                                  special-purpose ranges, which no rule can name on its own.
+
+                                  Exclusions apply to the destinations of their own family.
+                                  Each family named here needs a destination of that family.
+                                  Exclusions narrow this rule only: another rule naming an
+                                  excluded network still allows it.
                                 '';
                               };
 
@@ -1171,9 +1201,11 @@ in {
 
                 # Sources and destinations are paired by family. A source or
                 # destination without a partner of its family, or ICMP without
-                # its family's pair, would silently match nothing. Outgoing
-                # rules without sources take the families of the container's
-                # own addresses: IPv6 always, IPv4 once enabled.
+                # its family's pair, would silently match nothing, and an
+                # exclusion without a destination of its family would exclude
+                # nothing. Outgoing rules without sources take the families of
+                # the container's own addresses: IPv6 always, IPv4 once
+                # enabled.
                 familyErrors = containers.lib.mapToList (container: let
                   ownFamilies = ["ipv6"] ++ optional (container.addresses.ipv4.address != null) "ipv4";
                 in
@@ -1185,6 +1217,7 @@ in {
                       then ownFamilies
                       else familiesOf rule.sourceAddresses;
                     destinations = familiesOf rule.destinationAddresses;
+                    excluded = familiesOf (rule.excludedDestinationAddresses or []);
                     pairs = filter (family: elem family destinations) sources;
                   in
                     (families
@@ -1196,7 +1229,8 @@ in {
                           if implicitSources
                           then "  ${rule.label}: ${name} destinations need addresses.${family}.enable"
                           else "  ${rule.label}: ${name} destinations but no ${name} source"
-                        )))
+                        )
+                        ++ optional (elem family excluded && !(elem family destinations)) "  ${rule.label}: ${name} exclusions but no ${name} destination"))
                     ++ (rule.allowedTraffic
                       |> imap0 (index: traffic:
                         optional (icmpFamilies ? ${traffic.protocol} && !(elem icmpFamilies.${traffic.protocol} pairs))
@@ -1325,7 +1359,7 @@ in {
                 }
                 {
                   assertion = familyErrors == [];
-                  message = concatStringsSep "\n" (["sigil: traffic rules that would match nothing:"] ++ familyErrors);
+                  message = concatStringsSep "\n" (["sigil: traffic rules with parts that would match nothing:"] ++ familyErrors);
                 }
                 {
                   assertion = config.networking.nftables.enable;

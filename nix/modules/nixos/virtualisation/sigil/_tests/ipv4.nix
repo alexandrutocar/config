@@ -13,6 +13,8 @@
 #     address; undeclared ones are rejected at once and counted
 #   - with enforcement off, undeclared IPv6 passes and is counted, while
 #     undeclared IPv4 is still rejected
+#   - an excluded destination is rejected although the rule covers
+#     anywhere, and an exclusion narrows only its own family
 #   - traffic to the other container or to the host, and replies from a
 #     published port, are not decided by outgoing rules
 #
@@ -39,6 +41,7 @@
 
   # The host's public network: the host and the outside VM.
   public = {
+    network = "192.0.2.0/24";
     host = "192.0.2.1";
     outside = "192.0.2.2";
   };
@@ -186,7 +189,8 @@ in
                     ];
 
                     # Port 80 on the outside VM, from all of web's addresses.
-                    # Port 81 is undeclared.
+                    # Port 81 is undeclared. Port 82 anywhere but the outside
+                    # VM's IPv4 network.
                     outgoing = [
                       {
                         destinationAddresses = [public.outside public6.outside];
@@ -194,6 +198,16 @@ in
                           {
                             protocol = "tcp";
                             ports = [80];
+                          }
+                        ];
+                      }
+                      {
+                        excludedDestinationAddresses = [public.network];
+                        destinationAddresses = ["0.0.0.0/0" "::/0"];
+                        allowedTraffic = [
+                          {
+                            protocol = "tcp";
+                            ports = [82];
                           }
                         ];
                       }
@@ -226,8 +240,9 @@ in
       };
 
       outside = {lib, ...}: {
-        # Port 80 is declared by web's outgoing rules, 81 is not.
-        imports = [(peerEcho "tcp" 80) (peerEcho "tcp6" 80) (peerEcho "tcp" 81) (peerEcho "tcp6" 81)];
+        # Port 80 is declared by web's outgoing rules, 81 is not, 82 is
+        # except to this VM's IPv4 network.
+        imports = lib.lists.concatMap (port: [(peerEcho "tcp" port) (peerEcho "tcp6" port)]) [80 81 82];
 
         virtualisation.vlans = [1];
 
@@ -256,7 +271,7 @@ in
               ];
             };
           };
-          firewall.allowedTCPPorts = [80 81];
+          firewall.allowedTCPPorts = [80 81 82];
         };
 
         environment.systemPackages = [pkgs.socat];
@@ -379,7 +394,7 @@ in
           assert counter("foreign-ipv4") > before, "the forwarded packet was not counted"
 
       # OUTGOING RULES
-      # The outside VM listens on ports 80 and 81 of both families, so a
+      # The outside VM listens on ports 80 to 82 of both families, so a
       # refused connection was refused by the host.
 
       with subtest("a declared outgoing IPv6 connection passes"):
@@ -399,6 +414,15 @@ in
           before = counter("undeclared-outgoing")
           refused(host, inside(web, tcp(public_outside, 81)))
           assert counter("undeclared-outgoing") > before, "the rejected connection was not counted"
+
+      with subtest("an excluded destination is rejected although the rule covers anywhere"):
+          before = counter("undeclared-outgoing")
+          refused(host, inside(web, tcp(public_outside, 82)))
+          assert counter("undeclared-outgoing") > before, "the rejected connection was not counted"
+
+      with subtest("an exclusion narrows only its own family"):
+          seen = peer(host.succeed(inside(web, tcp(public6_outside, 82))))
+          assert seen == web_ula, f"the outside VM saw {seen!r}"
 
       # plain has no outgoing rules: under enforcement, anything they
       # decided would be rejected.
