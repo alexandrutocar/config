@@ -11,14 +11,10 @@
 #   - the host forwards no IPv4 but container traffic
 #   - declared outgoing IPv6 and IPv4 pass, IPv4 masqueraded to the host's
 #     address; undeclared ones are rejected at once and counted
-#   - with enforcement off, undeclared IPv6 passes and is counted, while
-#     undeclared IPv4 is still rejected
 #   - an excluded destination is rejected although the rule covers
 #     anywhere, and an exclusion narrows only its own family
 #   - traffic to the other container or to the host, and replies from a
 #     published port, are not decided by outgoing rules
-#
-# Outgoing IPv6 is enforced, except in the `counting` specialisation.
 #
 # The sigil host is a QEMU VM, not an nspawn test container: sigil runs nspawn
 # containers itself (user namespaces, idmapped store), which does not nest
@@ -143,7 +139,6 @@ in
             network = {
               ula.prefix = "fd00:1:2::/48";
               inherit hostAddress;
-              enforceOutgoingRules = true;
 
               ipv4 = {
                 prefix = "100.65.0.0/16";
@@ -231,11 +226,6 @@ in
               ${mids.plain} = {};
             };
           };
-        };
-
-        # As above, with undeclared outgoing IPv6 only counted.
-        specialisation.counting.configuration = {
-          services.sigil.settings.network.enforceOutgoingRules = lib.mkForce false;
         };
       };
 
@@ -441,16 +431,5 @@ in
       with subtest("replies from a published port leave without any outgoing rule"):
           seen = peer(outside.succeed(tcp(public_host, 443)))
           assert seen == public_outside, f"the container saw {seen!r}"
-
-      host.succeed("/run/current-system/specialisation/counting/bin/switch-to-configuration test")
-
-      with subtest("with enforcement off, an undeclared outgoing IPv6 connection passes and is counted"):
-          before = counter("undeclared-outgoing")
-          seen = peer(host.wait_until_succeeds(inside(web, tcp(public6_outside, 81)), timeout=120))
-          assert seen == web_ula, f"the outside VM saw {seen!r}"
-          assert counter("undeclared-outgoing") > before, "the connection was not counted"
-
-      with subtest("with enforcement off, an undeclared outgoing IPv4 connection is still rejected"):
-          refused(host, inside(web, tcp(public_outside, 81)))
     '';
   }

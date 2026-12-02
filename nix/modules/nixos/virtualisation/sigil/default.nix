@@ -176,7 +176,7 @@ in {
     inherit (lib.lists) any optional optionals singleton;
     inherit (lib.modules) mkBefore;
     inherit (lib.options) literalExpression mkEnableOption mkOption;
-    inherit (lib.types) attrsOf bool deferredModule either enum listOf nonEmptyListOf nullOr port str submodule;
+    inherit (lib.types) attrsOf deferredModule either enum listOf nonEmptyListOf nullOr port str submodule;
     inherit (lib.strings) concatStringsSep substring;
     inherit (lib.trivial) fromHexString;
 
@@ -699,9 +699,7 @@ in {
                               by its firewall.
 
                               Undeclared traffic is rejected and counted in the host's
-                              `undeclared-outgoing` counter. IPv6 is only counted until
-                              `services.sigil.settings.network.enforceOutgoingRules` is
-                              set.
+                              `undeclared-outgoing` counter.
                             '';
                           };
                         };
@@ -991,22 +989,6 @@ in {
                 When null, nothing can be published.
               '';
             };
-          };
-
-          enforceOutgoingRules = mkOption {
-            type = bool;
-            default = false;
-            example = true;
-            description = ''
-              Whether to reject outgoing IPv6 that no outgoing traffic rule
-              (`rules.networkTraffic.outgoing`) allows. Until set, it is
-              accepted and counted in the `undeclared-outgoing` counter, so
-              the rules can be written from what the counter shows.
-              Undeclared outgoing IPv4 is always rejected.
-
-              A staging switch: it goes away once every host's containers
-              declare their outgoing traffic.
-            '';
           };
         };
       };
@@ -1741,18 +1723,12 @@ in {
               # made sure a container's address comes from that container.
               #
               # Undeclared traffic is rejected, so programs fail at once
-              # instead of waiting for a timeout. Outgoing IPv6 is only
-              # counted until settings.network.enforceOutgoingRules is set.
+              # instead of waiting for a timeout.
               networking.nftables.tables.sigil.content = let
                 reject = [
                   "meta l4proto tcp counter name undeclared-outgoing reject with tcp reset"
                   "counter name undeclared-outgoing reject with icmpx admin-prohibited"
                 ];
-
-                undeclared =
-                  if cfg.settings.network.enforceOutgoingRules
-                  then reject
-                  else map (line: "meta nfproto ipv4 ${line}") reject ++ ["counter name undeclared-outgoing accept"];
 
                 # Without IPv4 containers, no IPv4 is from a container: source
                 # validation drops what they send.
@@ -1784,7 +1760,7 @@ in {
 
                   ${concatStringsSep "\n  " (containers.lib.mapToList (ruleLines "outgoing"))}
 
-                  ${concatStringsSep "\n  " undeclared}
+                  ${concatStringsSep "\n  " reject}
                 }
               '';
             }
