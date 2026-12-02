@@ -9,6 +9,14 @@
 #   - a container cannot send IPv4 it does not hold, with or without IPv4
 #   - a container's IPv4 address from outside is dropped
 #   - the host forwards no IPv4 but container traffic
+#   - declared outgoing IPv6 and IPv4 pass, IPv4 masqueraded to the host's
+#     address; undeclared ones are rejected at once and counted
+#   - with enforcement off, undeclared IPv6 passes and is counted, while
+#     undeclared IPv4 is still rejected
+#   - traffic to the other container or to the host, and replies from a
+#     published port, are not decided by outgoing rules
+#
+# Outgoing IPv6 is enforced, except in the `counting` specialisation.
 #
 # The sigil host is a QEMU VM, not an nspawn test container: sigil runs nspawn
 # containers itself (user namespaces, idmapped store), which does not nest
@@ -35,8 +43,17 @@
     outside = "192.0.2.2";
   };
 
+  public6 = {
+    host = "2001:db8:ff::1";
+    outside = "2001:db8:ff::2";
+  };
+
+  hostAddress = "fd00:1:2::1";
+
   # Answers every TCP connection or UDP datagram on `port` with the
-  # client's address, as the container sees it.
+  # client's address, as the server sees it. A module for containers and
+  # VMs alike. `tcp6` listens on IPv6 only, so it can share a port with
+  # `tcp`.
   #
   # UDP answers one datagram per run, restarted by systemd: with `fork`,
   # socat's parent only peeks at a datagram, and may fork a second child
@@ -47,11 +64,12 @@
       startLimitIntervalSec = 0;
       serviceConfig = {
         ExecStart = let
-          listen =
-            if protocol == "tcp"
-            then "TCP4-LISTEN:${toString port},fork,reuseaddr"
-            else "UDP4-RECVFROM:${toString port}";
-        in "${pkgs.socat}/bin/socat ${listen} SYSTEM:'echo $$SOCAT_PEERADDR'";
+          listen = {
+            tcp = "TCP4-LISTEN:${toString port},fork,reuseaddr";
+            tcp6 = "TCP6-LISTEN:${toString port},fork,reuseaddr,ipv6only=1";
+            udp = "UDP4-RECVFROM:${toString port}";
+          };
+        in "${pkgs.socat}/bin/socat ${listen.${protocol}} SYSTEM:'echo $$SOCAT_PEERADDR'";
         Restart = "always";
         RestartSec = "100ms";
       };
@@ -71,9 +89,9 @@ in
         ...
       }: let
         containers = config.services.sigil.settings.containers.${group};
-        hostAddress = "fd00:1:2::1";
       in {
-        imports = [../default.nix];
+        # A service of the host itself, for containers to reach.
+        imports = [../default.nix (peerEcho "tcp6" 9000)];
 
         virtualisation = {
           vlans = [1];
@@ -90,8 +108,14 @@ in
                 prefixLength = 24;
               }
             ];
-            ipv6.addresses = lib.mkForce [];
+            ipv6.addresses = lib.mkForce [
+              {
+                address = public6.host;
+                prefixLength = 64;
+              }
+            ];
           };
+          firewall.allowedTCPPorts = [9000];
         };
 
         # sigil does not assign the host address; routes prefer it as source,
@@ -116,6 +140,7 @@ in
             network = {
               ula.prefix = "fd00:1:2::/48";
               inherit hostAddress;
+              enforceOutgoingRules = true;
 
               ipv4 = {
                 prefix = "100.65.0.0/16";
@@ -125,7 +150,7 @@ in
 
             containers.${group} = {
               ${mids.web} = {
-                modules = [(peerEcho "tcp" 443) (peerEcho "udp" 443) (peerEcho "tcp" 8443)];
+                modules = [(peerEcho "tcp" 443) (peerEcho "udp" 443) (peerEcho "tcp" 8443) (peerEcho "tcp6" 8080)];
 
                 addresses.ipv4.enable = true;
 
@@ -145,6 +170,31 @@ in
                       }
                     ];
                   }
+                  # The other container, over IPv6.
+                  {
+                    sourceAddresses = [containers.${mids.plain}.addresses.ipv6.ula];
+                    destinationAddresses = [containers.${mids.web}.addresses.ipv6.ula];
+                    allowedTraffic = [
+                      {
+                        protocol = "tcp";
+                        ports = [8080];
+                      }
+                    ];
+                  }
+                ];
+
+                # Port 80 on the outside VM, from all of web's addresses.
+                # Port 81 is undeclared.
+                rules.networkTraffic.outgoing = [
+                  {
+                    destinationAddresses = [public.outside public6.outside];
+                    allowedTraffic = [
+                      {
+                        protocol = "tcp";
+                        ports = [80];
+                      }
+                    ];
+                  }
                 ];
 
                 publish = [
@@ -159,23 +209,50 @@ in
                 ];
               };
 
+              # No outgoing rules.
               ${mids.plain} = {};
             };
           };
         };
+
+        # As above, with undeclared outgoing IPv6 only counted.
+        specialisation.counting.configuration = {
+          services.sigil.settings.network.enforceOutgoingRules = lib.mkForce false;
+        };
       };
 
       outside = {lib, ...}: {
+        # Port 80 is declared by web's outgoing rules, 81 is not.
+        imports = [(peerEcho "tcp" 80) (peerEcho "tcp6" 80) (peerEcho "tcp" 81) (peerEcho "tcp6" 81)];
+
         virtualisation.vlans = [1];
 
-        networking.interfaces.eth1 = {
-          ipv4.addresses = lib.mkForce [
-            {
-              address = public.outside;
-              prefixLength = 24;
-            }
-          ];
-          ipv6.addresses = lib.mkForce [];
+        networking = {
+          interfaces.eth1 = {
+            ipv4.addresses = lib.mkForce [
+              {
+                address = public.outside;
+                prefixLength = 24;
+              }
+            ];
+            ipv6 = {
+              addresses = lib.mkForce [
+                {
+                  address = public6.outside;
+                  prefixLength = 64;
+                }
+              ];
+              # The containers' unique local addresses, through the host.
+              routes = [
+                {
+                  address = "fd00:1:2::";
+                  prefixLength = 48;
+                  via = public6.host;
+                }
+              ];
+            };
+          };
+          firewall.allowedTCPPorts = [80 81];
         };
 
         environment.systemPackages = [pkgs.socat];
@@ -186,14 +263,19 @@ in
       inherit (lib.extra) ip;
       containers = nodes.host.services.sigil.settings.containers.${group};
     in ''
+      import ipaddress
       import json
 
       web = "${mids.web}"
       plain = "${mids.plain}"
 
       web_ipv4 = "${ip.toCompressed containers.${mids.web}.addresses.ipv4.address}"
+      web_ula = "${ip.toCompressed containers.${mids.web}.addresses.ipv6.ula}"
+      plain_ula = "${ip.toCompressed containers.${mids.plain}.addresses.ipv6.ula}"
+      host_address = "${hostAddress}"
       public_host = "${public.host}"
       public_outside = "${public.outside}"
+      public6_outside = "${public6.outside}"
 
 
       def inside(mid: str, command: str) -> str:
@@ -204,7 +286,20 @@ in
       def tcp(address: str, port: int, source: str = "") -> str:
           """Connects, and prints what the server answers: the client's address as it sees it."""
           bind = f",bind={source}" if source else ""
+          if ":" in address:
+              return f"socat -t 3 -T 5 - TCP6:[{address}]:{port},connect-timeout=3 </dev/null"
           return f"socat -t 3 -T 5 - TCP4:{address}:{port},connect-timeout=3{bind} </dev/null"
+
+
+      def peer(output: str) -> str:
+          """The address a server answered with, compressed: socat writes IPv6 in brackets."""
+          return str(ipaddress.ip_address(output.strip().strip("[]")))
+
+
+      def refused(machine, command: str) -> None:
+          """Fails at once with a TCP reset, not a timeout."""
+          output = machine.fail(f"{command} 2>&1")
+          assert "Connection refused" in output, f"not refused: {output!r}"
 
 
       def udp(address: str, port: int) -> str:
@@ -278,5 +373,56 @@ in
           outside.succeed(f"ip route add 203.0.113.0/24 via {public_host}")
           outside.fail("ping -c 1 -W 2 203.0.113.1")
           assert counter("foreign-ipv4") > before, "the forwarded packet was not counted"
+
+      # OUTGOING RULES
+      # The outside VM listens on ports 80 and 81 of both families, so a
+      # refused connection was refused by the host.
+
+      with subtest("a declared outgoing IPv6 connection passes"):
+          seen = peer(host.wait_until_succeeds(inside(web, tcp(public6_outside, 80)), timeout=60))
+          assert seen == web_ula, f"the outside VM saw {seen!r}"
+
+      with subtest("an undeclared outgoing IPv6 connection is rejected at once and counted"):
+          before = counter("undeclared-outgoing")
+          refused(host, inside(web, tcp(public6_outside, 81)))
+          assert counter("undeclared-outgoing") > before, "the rejected connection was not counted"
+
+      with subtest("a declared outgoing IPv4 connection passes, masqueraded to the host's address"):
+          seen = peer(host.succeed(inside(web, tcp(public_outside, 80))))
+          assert seen == public_host, f"the outside VM saw {seen!r}"
+
+      with subtest("an undeclared outgoing IPv4 connection is rejected at once and counted"):
+          before = counter("undeclared-outgoing")
+          refused(host, inside(web, tcp(public_outside, 81)))
+          assert counter("undeclared-outgoing") > before, "the rejected connection was not counted"
+
+      # plain has no outgoing rules: under enforcement, anything they
+      # decided would be rejected.
+
+      with subtest("a connection to the other container is decided by its incoming rules"):
+          seen = peer(host.succeed(inside(plain, tcp(web_ula, 8080))))
+          assert seen == plain_ula, f"web saw {seen!r}"
+          before = counter("undeclared-incoming")
+          host.fail(inside(plain, tcp(web_ula, 8443)))
+          assert counter("undeclared-incoming") > before, "the dropped connection was not counted"
+
+      with subtest("a connection to the host is decided by its firewall"):
+          seen = peer(host.succeed(inside(plain, tcp(host_address, 9000))))
+          assert seen == plain_ula, f"the host saw {seen!r}"
+
+      with subtest("replies from a published port leave without any outgoing rule"):
+          seen = peer(outside.succeed(tcp(public_host, 443)))
+          assert seen == public_outside, f"the container saw {seen!r}"
+
+      host.succeed("/run/current-system/specialisation/counting/bin/switch-to-configuration test")
+
+      with subtest("with enforcement off, an undeclared outgoing IPv6 connection passes and is counted"):
+          before = counter("undeclared-outgoing")
+          seen = peer(host.wait_until_succeeds(inside(web, tcp(public6_outside, 81)), timeout=120))
+          assert seen == web_ula, f"the outside VM saw {seen!r}"
+          assert counter("undeclared-outgoing") > before, "the connection was not counted"
+
+      with subtest("with enforcement off, an undeclared outgoing IPv4 connection is still rejected"):
+          refused(host, inside(web, tcp(public_outside, 81)))
     '';
   }
