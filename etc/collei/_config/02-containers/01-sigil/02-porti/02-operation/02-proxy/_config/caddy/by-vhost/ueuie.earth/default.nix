@@ -6,7 +6,6 @@
   ...
 }: let
   inherit (lib.extra) ip url;
-  inherit (lib.extra.sigil) getGUA;
 in let
   serverDomain = "ueuie.earth";
   serverOrigin = url.mkDefaultOrigin "https" serverDomain;
@@ -18,9 +17,12 @@ in {
 
     virtualHosts = {
       ${serverOrigin} = {
-        listenAddresses = [
-          (sigil.self |> getGUA |> ip.toCompressed)
-        ];
+        listenAddresses =
+          (with sigil.self.addresses; [
+            ipv4.address
+            ipv6.gua
+          ])
+          |> map ip.toCompressed;
 
         logFormat = ''
           output file ${config.services.caddy.logDir}/${serverDomain}.access.log

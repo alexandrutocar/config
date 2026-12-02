@@ -4,6 +4,7 @@
   ...
 }: let
   inherit (lib.alias) addresses radii;
+  inherit (lib.extra) ip;
 in {
   services.sigil = {
     enable = true;
@@ -20,6 +21,12 @@ in {
 
         ula = {
           inherit (radii.site.${hostName}) prefix;
+        };
+
+        ipv4 = {
+          prefix = "100.65.0.0/16";
+
+          publicAddress = systemSite.hosts.${hostName}.ipv4.wan |> ip.address.singleHostRoute;
         };
       };
     };

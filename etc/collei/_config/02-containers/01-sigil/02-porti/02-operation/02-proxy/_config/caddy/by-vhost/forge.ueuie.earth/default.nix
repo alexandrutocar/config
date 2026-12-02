@@ -17,10 +17,13 @@ in {
     caddy = {
       virtualHosts = {
         ${serverOrigin} = {
-          listenAddresses = [
-            (sigil.self.addresses.ipv6.extra.gua.forge |> ip.toCompressed)
-            (sigil.self |> getULA |> ip.toCompressed)
-          ];
+          listenAddresses =
+            (with sigil.self.addresses; [
+              ipv4.address
+              ipv6.extra.gua.forge
+              ipv6.ula
+            ])
+            |> map ip.toCompressed;
 
           logFormat = ''
             output file ${config.services.caddy.logDir}/${serverDomain}.access.log

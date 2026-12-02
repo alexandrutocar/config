@@ -6,7 +6,7 @@
 }: let
   inherit (lib.alias) resolvers;
   inherit (lib.extra.files.list) recursive;
-  inherit (lib.extra.sigil) getGUA getULA shortPathToContainers;
+  inherit (lib.extra.sigil) getULA shortPathToContainers;
   inherit (lib.modules) mkAfter;
 in let
   fischlContainers = shortPathToContainers self.nixosConfigurations.fischl.config;
@@ -24,6 +24,10 @@ in {
           porti = {
             ${mid} = {
               addresses = {
+                ipv4 = {
+                  enable = true;
+                };
+
                 ipv6 = {
                   extra = {
                     gua = {
@@ -49,15 +53,42 @@ in {
               };
 
               rules = {
+                publishedPorts = let
+                  http = [
+                    {
+                      protocol = "tcp";
+                      port = 80;
+                    }
+                  ];
+                  quic = [
+                    {
+                      protocol = "tcp";
+                      port = 443;
+                    }
+                    {
+                      protocol = "udp";
+                      port = 443;
+                    }
+                  ];
+                  ssh = [
+                    {
+                      protocol = "tcp";
+                      port = 22;
+                    }
+                  ];
+                in
+                  http ++ quic ++ ssh;
+
                 networkTraffic = {
                   incoming = let
-                    sourceAddresses = ["::/0"];
+                    sourceAddresses = ["::/0" "0.0.0.0/0"];
                   in [
                     {
                       inherit sourceAddresses;
 
-                      destinationAddresses = [
-                        (target |> getGUA)
+                      destinationAddresses = with target.addresses; [
+                        ipv4.address
+                        ipv6.gua
                       ];
 
                       allowedTraffic = [
@@ -74,7 +105,10 @@ in {
                     {
                       inherit sourceAddresses;
 
-                      destinationAddresses = [target.addresses.ipv6.extra.gua.forge];
+                      destinationAddresses = with target.addresses; [
+                        ipv4.address
+                        ipv6.extra.gua.forge
+                      ];
 
                       allowedTraffic = [
                         {
@@ -146,7 +180,7 @@ in {
                       sourceAddresses = [(target |> getULA)];
                     }
                     {
-                      destinationAddresses = resolvers.cloudflare.standard.ipv6;
+                      destinationAddresses = with resolvers.cloudflare.standard; ipv4 ++ ipv6;
 
                       allowedTraffic = [
                         {
@@ -159,13 +193,17 @@ in {
                         }
                       ];
 
-                      sourceAddresses = [(target |> getGUA)];
+                      sourceAddresses = with target.addresses; [
+                        ipv4.address
+                        ipv6.gua
+                      ];
                     }
                     {
                       destinationAddresses = [
                         # ────────────────────────────────────────────────────────────────────────
                         # NOTE: Let's Encrypt does not guarantee stable address ranges.
                         # ────────────────────────────────────────────────────────────────────────
+                        "0.0.0.0/0"
                         "::/0"
                       ];
 
@@ -176,7 +214,10 @@ in {
                         }
                       ];
 
-                      sourceAddresses = [(target |> getGUA)];
+                      sourceAddresses = with target.addresses; [
+                        ipv4.address
+                        ipv6.gua
+                      ];
                     }
                   ];
                 };

@@ -6,6 +6,7 @@
 }: let
   inherit (lib.extra) url;
   inherit (lib.extra.sigil) getULA shortPathToContainers;
+  inherit (lib.strings) concatMapStrings;
 in let
   fischlContainers = shortPathToContainers self.nixosConfigurations.fischl.config;
 in {
@@ -17,7 +18,12 @@ in {
         in
           url.mkInterface (target |> getULA) 22;
 
-        listen = url.mkInterface sigil.self.addresses.ipv6.extra.gua.forge 22;
+        listen =
+          (with sigil.self.addresses; [
+            ipv4.address
+            ipv6.extra.gua.forge
+          ])
+          |> map (address: url.mkInterface address 22);
       in ''
         upstream forge_ssh {
           server ${server};
@@ -25,7 +31,7 @@ in {
 
         server {
           listen 22;
-          listen ${listen};
+          ${listen |> concatMapStrings (address: "listen ${address};\n")}
 
           proxy_pass forge_ssh;
         }
