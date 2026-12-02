@@ -1589,6 +1589,13 @@ in {
               # HOST FILTERING applies their incoming rules, from them,
               # where OUTGOING FILTERING applies their outgoing rules, and
               # replies. Nothing else.
+              #
+              # Masquerading: container addresses never leave the host. IPv4
+              # from a container to anywhere but another container here takes
+              # the address of the interface it leaves by. NAT sees only a
+              # connection's first packet, and only once the forward chains
+              # have accepted it, so only declared connections are translated.
+              # Their replies are translated back by connection tracking.
               networking.nftables.tables.sigil.content = ''
                 counter foreign-ipv4 {
                   comment "forwarded IPv4 that is neither to nor from a container, nor a reply"
@@ -1613,6 +1620,12 @@ in {
                   ip daddr @container-ipv4-addresses accept
                   ip saddr @container-ipv4-addresses accept
                   counter name foreign-ipv4 drop
+                }
+
+                chain masquerade-ipv4 {
+                  type nat hook postrouting priority srcnat; policy accept;
+
+                  ip saddr @container-ipv4-addresses ip daddr != @container-ipv4-addresses counter masquerade
                 }
               '';
             })
