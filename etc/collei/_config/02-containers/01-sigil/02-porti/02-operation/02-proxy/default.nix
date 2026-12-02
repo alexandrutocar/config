@@ -4,6 +4,7 @@
   lib,
   ...
 }: let
+  inherit (lib.alias) resolvers;
   inherit (lib.extra.files.list) recursive;
   inherit (lib.extra.sigil) getGUA getULA shortPathToContainers;
   inherit (lib.modules) mkAfter;
@@ -102,12 +103,80 @@ in {
 
                       sourceAddresses = let
                         allowedContainers =
-                          (with fischlContainers; [
-                            porti.ea3680ca-4e51-4e86-b467-7f85d573834e
+                          (with fischlContainers.porti; [
+                            ea3680ca-4e51-4e86-b467-7f85d573834e
                           ])
                           |> map getULA;
                       in
                         allowedContainers;
+                    }
+                  ];
+                  outgoing = [
+                    {
+                      destinationAddresses =
+                        (with fischlContainers.porti; [
+                          c4a54e9b-fab6-4f57-ad12-3cfc34c950ab
+                          d48613b3-adb4-41a6-9433-129b925a5a6b
+                        ])
+                        |> map getULA;
+
+                      allowedTraffic = [
+                        {
+                          protocol = "tcp";
+                          ports = [8080];
+                        }
+                      ];
+
+                      sourceAddresses = [(target |> getULA)];
+                    }
+                    {
+                      destinationAddresses =
+                        (with fischlContainers.porti; [
+                          ea3680ca-4e51-4e86-b467-7f85d573834e
+                        ])
+                        |> map getULA;
+
+                      allowedTraffic = [
+                        {
+                          protocol = "tcp";
+                          ports = [22 8080];
+                        }
+                      ];
+
+                      sourceAddresses = [(target |> getULA)];
+                    }
+                    {
+                      destinationAddresses = resolvers.cloudflare.standard.ipv6;
+
+                      allowedTraffic = [
+                        {
+                          protocol = "udp";
+                          ports = [53];
+                        }
+                        {
+                          protocol = "tcp";
+                          ports = [53];
+                        }
+                      ];
+
+                      sourceAddresses = [(target |> getGUA)];
+                    }
+                    {
+                      destinationAddresses = [
+                        # ────────────────────────────────────────────────────────────────────────
+                        # NOTE: Let's Encrypt does not guarantee stable address ranges.
+                        # ────────────────────────────────────────────────────────────────────────
+                        "::/0"
+                      ];
+
+                      allowedTraffic = [
+                        {
+                          protocol = "tcp";
+                          ports = [443];
+                        }
+                      ];
+
+                      sourceAddresses = [(target |> getGUA)];
                     }
                   ];
                 };

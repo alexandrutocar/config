@@ -3,9 +3,10 @@
   lib,
   ...
 }: let
+  inherit (lib.alias) resolvers;
   inherit (lib.extra) url;
   inherit (lib.extra.files.list) recursive;
-  inherit (lib.extra.sigil) getConfig getULA shortPathToContainers;
+  inherit (lib.extra.sigil) getConfig getGUA getULA shortPathToContainers;
   inherit (lib.extra.trivial) mapPipeline;
   inherit (lib.modules) mkAfter;
 in let
@@ -53,6 +54,20 @@ in {
                       sourceAddresses = import ./_config/unbound/_facts/rules/incoming.nix {
                         inherit containers lib;
                       };
+                    }
+                  ];
+                  outgoing = [
+                    {
+                      destinationAddresses = resolvers.cloudflare.standard.ipv6;
+
+                      allowedTraffic = [
+                        {
+                          protocol = "tcp";
+                          ports = [853];
+                        }
+                      ];
+
+                      sourceAddresses = [(target |> getGUA)];
                     }
                   ];
                 };

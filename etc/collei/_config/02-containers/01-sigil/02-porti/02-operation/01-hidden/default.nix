@@ -1,7 +1,16 @@
-{lib, ...}: let
+{
+  config,
+  lib,
+  ...
+}: let
   inherit (lib.extra.files.list) recursive;
+  inherit (lib.extra.sigil) getGUA shortPathToContainers;
   inherit (lib.modules) mkAfter;
 in let
+  containers = shortPathToContainers config;
+
+  target = containers.porti.${mid};
+
   mid = "d3453405-e81e-4fea-a790-fb11a6081c4a";
 in {
   services = {
@@ -23,6 +32,38 @@ in {
                 flags = mkAfter [
                   "--load-credential=credential.secret:%d/credential.secret"
                 ];
+              };
+
+              rules = {
+                networkTraffic = {
+                  outgoing = [
+                    {
+                      destinationAddresses = [
+                        # ────────────────────────────────────────────────────────────────────────
+                        # NOTE: Relay's addresses change.
+                        # ────────────────────────────────────────────────────────────────────────
+                        "::/0"
+                      ];
+
+                      allowedTraffic = [
+                        {
+                          protocol = "tcp";
+                          ports = [
+                            # ────────────────────────────────────────────────────────────────────────
+                            # NOTE: Ports are picked by relay operators.
+                            # ────────────────────────────────────────────────────────────────────────
+                            {
+                              from = 1;
+                              to = 65535;
+                            }
+                          ];
+                        }
+                      ];
+
+                      sourceAddresses = [(target |> getGUA)];
+                    }
+                  ];
+                };
               };
             };
           };

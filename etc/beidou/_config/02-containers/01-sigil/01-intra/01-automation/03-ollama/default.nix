@@ -4,7 +4,7 @@
   ...
 }: let
   inherit (lib.extra.files.list) recursive;
-  inherit (lib.extra.sigil) getConfig getULA shortPathToContainers;
+  inherit (lib.extra.sigil) getConfig getGUA getULA shortPathToContainers;
   inherit (lib.modules) mkAfter;
 in let
   targetConfig = getConfig target;
@@ -59,6 +59,27 @@ in {
                       ];
 
                       sourceAddresses = [(containers.intra.e079b57e-4727-4408-8c33-39abaae975d9 |> getULA)];
+                    }
+                  ];
+                  outgoing = [
+                    {
+                      destinationAddresses = [
+                        # ────────────────────────────────────────────────────────────────────────
+                        # NOTE: Ollama does not guarantee a static IP range.
+                        # ────────────────────────────────────────────────────────────────────────
+                        "::/0"
+                      ];
+
+                      allowedTraffic = [
+                        {
+                          protocol = "tcp";
+                          ports = [
+                            443
+                          ];
+                        }
+                      ];
+
+                      sourceAddresses = [(target |> getGUA)];
                     }
                   ];
                 };
