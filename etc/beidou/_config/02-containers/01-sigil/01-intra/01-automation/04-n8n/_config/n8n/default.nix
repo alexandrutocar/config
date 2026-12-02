@@ -4,12 +4,10 @@
   lib,
   ...
 }: let
-  inherit (lib.alias) radii;
-  inherit (lib.extra) ip url;
+  inherit (lib.extra) ip;
   inherit (lib.extra.cs.systemd) credentialsDirectory mkSetCredentialEncrypted;
   inherit (lib.extra.sigil) getULA;
   inherit (lib.modules) mkMerge;
-  inherit (lib.strings) concatStringsSep;
 in {
   systemd = {
     services = {
@@ -53,18 +51,6 @@ in {
         {
           GENERIC_TIMEZONE = "Europe/Berlin";
           NODE_ENV = "production";
-        }
-        {
-          NO_PROXY = let
-            loopback = ip.wellKnown.loopback |> map ip.toCompressed;
-          in
-            concatStringsSep "," (loopback
-              ++ [
-                "forge.ueuie.earth"
-                "ollama.ai.intra.net.internal"
-              ]);
-
-          HTTPS_PROXY = url.mkOrigin "http" radii.site.beidou.hostAddress 8888;
         }
         {
           listen-address = sigil.self |> getULA |> ip.toCompressed;

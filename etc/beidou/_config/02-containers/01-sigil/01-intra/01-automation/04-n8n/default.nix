@@ -22,6 +22,12 @@ in {
         containers = {
           intra = {
             ${mid} = {
+              addresses = {
+                ipv4 = {
+                  enable = true;
+                };
+              };
+
               modules = recursive ./_config;
 
               nspawn = {
@@ -54,6 +60,23 @@ in {
                       ];
 
                       sourceAddresses = [(containers.intra.e079b57e-4727-4408-8c33-39abaae975d9 |> getULA)];
+                    }
+                  ];
+                  outgoing = [
+                    {
+                      destinationAddresses = ["0.0.0.0/0" "::/0"];
+
+                      allowedTraffic = [
+                        {
+                          protocol = "tcp";
+                          ports = [443];
+                        }
+                      ];
+
+                      sourceAddresses = with target.addresses; [
+                        ipv4.address
+                        ipv6.gua
+                      ];
                     }
                   ];
                 };

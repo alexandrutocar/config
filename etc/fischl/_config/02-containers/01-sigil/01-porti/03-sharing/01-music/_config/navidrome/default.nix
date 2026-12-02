@@ -5,8 +5,7 @@
   self,
   ...
 }: let
-  inherit (lib.alias) radii;
-  inherit (lib.extra) ip url;
+  inherit (lib.extra) ip;
   inherit (lib.extra.sigil) getULA shortPathToContainers;
   inherit (lib.modules) mkMerge;
 in let
@@ -58,30 +57,6 @@ in {
           Inspect.Enabled = false;
         }
       ];
-    };
-  };
-
-  systemd = {
-    services = {
-      navidrome = {
-        environment = let
-          proxy = let
-            interface = url.mkInterface address port;
-
-            address = radii.site.fischl.hostAddress |> ip.toCompressed;
-
-            port = 8888;
-          in {
-            inherit interface address port;
-
-            url = url.interface.toOrigin "http" interface |> url.origin.toString;
-          };
-        in {
-          HTTPS_PROXY = proxy.url;
-          HTTP_PROXY = proxy.url;
-          NO_PROXY = "localhost,127.0.0.1,::1";
-        };
-      };
     };
   };
 }
