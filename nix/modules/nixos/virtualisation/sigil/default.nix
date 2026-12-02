@@ -675,52 +675,53 @@ in {
                             '';
                           };
                         };
-                      };
 
-                      publish = mkOption {
-                        type = listOf (submodule ({config, ...}: {
-                          options = {
-                            protocol = mkOption {
-                              type = enum ["tcp" "udp" "sctp"];
-                              description = "Protocol of the published port.";
+                        publishedPorts = mkOption {
+                          type = listOf (submodule ({config, ...}: {
+                            options = {
+                              protocol = mkOption {
+                                type = enum ["tcp" "udp" "sctp"];
+                                description = "Protocol of the published port.";
+                              };
+                              port = mkOption {
+                                type = port;
+                                description = "The port inside the container.";
+                              };
+                              hostPort = mkOption {
+                                type = port;
+                                default = config.port;
+                                defaultText = literalExpression "port";
+                                description = "The port on the host's public IPv4 address.";
+                              };
                             };
-                            port = mkOption {
-                              type = port;
-                              description = "The port inside the container.";
-                            };
-                            hostPort = mkOption {
-                              type = port;
-                              default = config.port;
-                              defaultText = literalExpression "port";
-                              description = "The port on the host's public IPv4 address.";
-                            };
-                          };
-                        }));
-                        default = [];
-                        example = literalExpression ''
-                          [
-                            { protocol = "tcp"; port = 443; }
-                            { protocol = "udp"; port = 443; }
-                            { protocol = "tcp"; port = 22; hostPort = 2222; }
-                          ]
-                        '';
-                        description = ''
-                          Ports of this container reachable on the host's public IPv4
-                          address (`settings.network.ipv4.publicAddress`), forwarded by
-                          destination NAT. Connections keep the client's address.
+                          }));
+                          default = [];
+                          example = literalExpression ''
+                            [
+                              { protocol = "tcp"; port = 443; }
+                              { protocol = "udp"; port = 443; }
+                              { protocol = "tcp"; port = 22; hostPort = 2222; }
+                            ]
+                          '';
+                          description = ''
+                            Ports of this container reachable on the host's public IPv4
+                            address (`settings.network.ipv4.publicAddress`), forwarded by
+                            destination NAT. Connections keep the client's address.
 
-                          Publishing makes a port reachable, the incoming rules decide
-                          who may use it: each published port needs an incoming rule
-                          with an IPv4 source that allows it to the container's IPv4
-                          address. The container needs IPv4 (`addresses.ipv4.enable`),
-                          and a host port can be published only once per protocol.
+                            Publishing makes a port reachable, the incoming rules
+                            (`rules.networkTraffic.incoming`) decide who may use it:
+                            each published port needs an incoming rule
+                            with an IPv4 source that allows it to the container's IPv4
+                            address. The container needs IPv4 (`addresses.ipv4.enable`),
+                            and a host port can be published only once per protocol.
 
-                          The host itself cannot reach published ports through its
-                          public address. Published traffic is forwarded, not delivered
-                          to the host, so the host's firewall does not open it, and a
-                          host service listening on the same port is no longer
-                          reachable over that address.
-                        '';
+                            The host itself cannot reach published ports through its
+                            public address. Published traffic is forwarded, not delivered
+                            to the host, so the host's firewall does not open it, and a
+                            host service listening on the same port is no longer
+                            reachable over that address.
+                          '';
+                        };
                       };
 
                       group = mkOption {
@@ -955,7 +956,7 @@ in {
               example = "192.0.2.10";
               description = ''
                 The host's public IPv4 address, where containers' published
-                ports are reachable (`publish`), as text or `lib.extra.ip`
+                ports are reachable (`rules.publishedPorts`), as text or `lib.extra.ip`
                 address data (/32). An address the host holds on its uplink.
                 When null, nothing can be published.
               '';
@@ -1020,14 +1021,15 @@ in {
 
     hasIPv4 = ipv4Addresses != [];
 
-    # Every published port, with its container and its place in `publish`.
+    # Every published port, with its container and its place in
+    # `rules.publishedPorts`.
     published = containers.lib.mapToList (container:
-      container.publish
+      container.rules.publishedPorts
       |> imap0 (index: entry:
         entry
         // {
           inherit container;
-          label = "${container.group}/${container.mid} publish.${toString index}";
+          label = "${container.group}/${container.mid} rules.publishedPorts.${toString index}";
         }));
 
     describePublished = entry: "${entry.label} (${entry.protocol} ${toString entry.hostPort} to ${toString entry.port})";

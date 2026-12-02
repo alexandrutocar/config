@@ -154,59 +154,63 @@ in
 
                 addresses.ipv4.enable = true;
 
-                # 8443 is allowed from anywhere, but not published.
-                rules.networkTraffic.incoming = [
-                  {
-                    sourceAddresses = ["0.0.0.0/0"];
-                    destinationAddresses = [containers.${mids.web}.addresses.ipv4.address];
-                    allowedTraffic = [
+                rules = {
+                  networkTraffic = {
+                    # 8443 is allowed from anywhere, but not published.
+                    incoming = [
                       {
-                        protocol = "tcp";
-                        ports = [443 8443];
+                        sourceAddresses = ["0.0.0.0/0"];
+                        destinationAddresses = [containers.${mids.web}.addresses.ipv4.address];
+                        allowedTraffic = [
+                          {
+                            protocol = "tcp";
+                            ports = [443 8443];
+                          }
+                          {
+                            protocol = "udp";
+                            ports = [443];
+                          }
+                        ];
                       }
+                      # The other container, over IPv6.
                       {
-                        protocol = "udp";
-                        ports = [443];
+                        sourceAddresses = [containers.${mids.plain}.addresses.ipv6.ula];
+                        destinationAddresses = [containers.${mids.web}.addresses.ipv6.ula];
+                        allowedTraffic = [
+                          {
+                            protocol = "tcp";
+                            ports = [8080];
+                          }
+                        ];
                       }
                     ];
-                  }
-                  # The other container, over IPv6.
-                  {
-                    sourceAddresses = [containers.${mids.plain}.addresses.ipv6.ula];
-                    destinationAddresses = [containers.${mids.web}.addresses.ipv6.ula];
-                    allowedTraffic = [
-                      {
-                        protocol = "tcp";
-                        ports = [8080];
-                      }
-                    ];
-                  }
-                ];
 
-                # Port 80 on the outside VM, from all of web's addresses.
-                # Port 81 is undeclared.
-                rules.networkTraffic.outgoing = [
-                  {
-                    destinationAddresses = [public.outside public6.outside];
-                    allowedTraffic = [
+                    # Port 80 on the outside VM, from all of web's addresses.
+                    # Port 81 is undeclared.
+                    outgoing = [
                       {
-                        protocol = "tcp";
-                        ports = [80];
+                        destinationAddresses = [public.outside public6.outside];
+                        allowedTraffic = [
+                          {
+                            protocol = "tcp";
+                            ports = [80];
+                          }
+                        ];
                       }
                     ];
-                  }
-                ];
+                  };
 
-                publish = [
-                  {
-                    protocol = "tcp";
-                    port = 443;
-                  }
-                  {
-                    protocol = "udp";
-                    port = 443;
-                  }
-                ];
+                  publishedPorts = [
+                    {
+                      protocol = "tcp";
+                      port = 443;
+                    }
+                    {
+                      protocol = "udp";
+                      port = 443;
+                    }
+                  ];
+                };
               };
 
               # No outgoing rules.
