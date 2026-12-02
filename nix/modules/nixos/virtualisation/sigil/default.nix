@@ -187,12 +187,15 @@ in {
     # IPv6 or IPv4, by `ipFamily`. Each family's type checks only its own
     # family, as a check may throw on the other's text instead of failing.
     eitherFamily = types: let
-      typeOf = value: types.${ipFamily value};
+      # A value that is no address or network fails the check, so the module
+      # system names the option, instead of throwing in ipFamily.
+      family = value: builtins.tryEval (ipFamily value);
+      typeOf = value: types.${(family value).value};
     in
       lib.types.mkOptionType {
         name = "eitherFamily";
         description = "${types.ipv6.description} or ${types.ipv4.description}";
-        check = value: (typeOf value).check value;
+        check = value: (family value).success && (typeOf value).check value;
         merge = loc: defs: (typeOf (lib.lists.head defs).value).merge loc defs;
       };
 
