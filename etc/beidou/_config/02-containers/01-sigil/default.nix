@@ -10,6 +10,10 @@ in {
     enable = true;
 
     settings = {
+      credential = {
+        withKey = "host+tpm2";
+      };
+
       network = let
         systemSite = addresses.on-prem.specht;
       in {

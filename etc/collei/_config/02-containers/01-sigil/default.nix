@@ -10,6 +10,10 @@ in {
     enable = true;
 
     settings = {
+      credential = {
+        withKey = "host";
+      };
+
       network = let
         systemSite = addresses.provider.hetzner-cloud-server;
       in {

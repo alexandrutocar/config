@@ -9,6 +9,10 @@ in {
     enable = true;
 
     settings = {
+      credential = {
+        withKey = "host+tpm2";
+      };
+
       network = {
         inherit (radii.site.${hostName}) hostAddress;
 

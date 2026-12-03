@@ -5,7 +5,6 @@
 }: let
   inherit (lib.extra.files.list) recursive;
   inherit (lib.extra.sigil) shortPathToContainers toInternet;
-  inherit (lib.modules) mkAfter;
 in let
   containers = shortPathToContainers config;
 
@@ -19,6 +18,10 @@ in {
         containers = {
           intra = {
             ${mid} = {
+              credential = {
+                secret = ./_secret/credential.secret.encrypted;
+              };
+
               addresses = {
                 ipv4 = {
                   enable = true;
@@ -38,9 +41,6 @@ in {
                     ];
                   };
                 };
-                flags = mkAfter [
-                  "--load-credential=credential.secret:%d/credential.secret"
-                ];
               };
 
               rules = {
@@ -66,15 +66,6 @@ in {
           };
         };
       };
-    };
-  };
-
-  systemd.services."systemd-nspawn@${mid}" = {
-    serviceConfig = {
-      LoadCredentialEncrypted = [
-        # { xxd -r -p <<< "$(systemd-id128 show "fe616e36c9d04ba98938436e75ef0dc0" --app-specific=d3acecba-0dad-4cdf-b8c9-381528936c58 --value)"; head -c 4096 /dev/urandom; } | systemd-creds encrypt --name=credential.secret --with-key=host+tpm2 - -
-        "credential.secret:${./_secret/credential.secret.encrypted}"
-      ];
     };
   };
 }

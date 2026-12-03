@@ -9,7 +9,7 @@
   inherit (lib.extra.files.list) recursive;
   inherit (lib.extra.sigil) getConfig getULA shortPathToContainers;
   inherit (lib.meta) getExe;
-  inherit (lib.modules) mkAfter mkMerge;
+  inherit (lib.modules) mkMerge;
 in let
   targetConfig = getConfig target;
 
@@ -140,6 +140,10 @@ in {
         containers = {
           porti = {
             ${mid} = {
+              credential = {
+                secret = ./_secret/credential.secret.encrypted;
+              };
+
               modules = recursive ./_config;
 
               nspawn = {
@@ -150,10 +154,6 @@ in {
                     ];
                   };
                 };
-
-                flags = mkAfter [
-                  "--load-credential=credential.secret:%d/credential.secret"
-                ];
               };
 
               rules = {
@@ -236,15 +236,6 @@ in {
             GJIZkrc3s48uj+6PDDO+I8zqrI63ThJt6UwJn6f85NgAA==
           '';
         };
-      };
-    };
-
-    "systemd-nspawn@${mid}" = {
-      serviceConfig = {
-        LoadCredentialEncrypted = [
-          # { xxd -r -p <<< "$(systemd-id128 show "c4a54e9bfab64f57ad123cfc34c950ab" --app-specific=d3acecba-0dad-4cdf-b8c9-381528936c58 --value)"; head -c 4096 /dev/urandom; } | systemd-creds encrypt --name=credential.secret --with-key=host+tpm2 - -
-          "credential.secret:${./_secret/credential.secret.encrypted}"
-        ];
       };
     };
   };
