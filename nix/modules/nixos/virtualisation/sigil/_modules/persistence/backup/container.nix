@@ -3,7 +3,7 @@
 # Container part of persistence's backup submodule: `copy` on every
 # persistence entry, naming the targets it goes to, and
 # `persistence.backup.<target>`, the container's own account on one of the
-# host's backup servers.
+# host's backup servers. Each transport adds its own settings to the targets.
 {lib, ...}: let
   inherit (lib.options) literalExpression mkOption;
   inherit (lib.types) attrsOf deferredModule listOf nullOr str submodule;
@@ -70,50 +70,18 @@ in {
             example = "storagebox";
             description = ''
               The backup server, one of the host's
-              `services.sigil.settings.backups`: its address, port, host key
-              and restic defaults.
+              `services.sigil.settings.backups`. The target sets that server's
+              transport too, by its name: `sftp = { … }`.
             '';
           };
 
-          sftp = {
-            user = mkOption {
-              type = str;
-              example = "u542221-sub3";
-              description = "The container's account on the server.";
-            };
-
-            host = mkOption {
-              type = nullOr str;
-              default = null;
-              example = "u542221-sub3.your-storagebox.de";
-              description = "The host name to log in to, if not the server's own.";
-            };
-
-            path = mkOption {
-              type = nullOr str;
-              default = null;
-              example = "/home/backup";
-              description = "The repository on the account, if not the server's own.";
-            };
-          };
-
-          credentials = {
-            password = mkOption {
-              type = str;
-              description = ''
-                The restic repository's password, encrypted for the host:
-                `systemd-creds encrypt --pretty --name=password - -`, the
-                base64 lines only.
-              '';
-            };
-
-            sshKey = mkOption {
-              type = str;
-              description = ''
-                The account's SSH private key, encrypted for the host under
-                the name `<user>@<host>`, the base64 lines only.
-              '';
-            };
+          password = mkOption {
+            type = str;
+            description = ''
+              The restic repository's password, encrypted for the host:
+              `systemd-creds encrypt --pretty --name=password - -`, the base64
+              lines only.
+            '';
           };
 
           restic = mkOption {
