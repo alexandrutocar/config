@@ -545,9 +545,12 @@ in let
   # -----
   sigil = let
     inherit (adts) ip;
+    inherit (builtins) attrValues;
     inherit (super.lists) concatMap;
   in {
     shortPathToContainers = config: config.services.sigil.settings.containers;
+
+    containerList = config: concatMap attrValues (attrValues config.services.sigil.settings.containers);
 
     getConfig = ctrCfg: ctrCfg.evaluation.config;
 

@@ -997,6 +997,7 @@ in {
 
   config = let
     inherit (lib.extra) ip;
+    inherit (lib.extra.sigil) containerList;
     inherit (lib.attrsets) attrValues filterAttrs mapAttrsToList mergeAttrsList;
     inherit (lib.lists) all any concatLists concatMap elem filter groupBy imap0 length optional singleton unique;
     inherit (lib.modules) mkIf mkMerge;
@@ -1005,15 +1006,7 @@ in {
     # Flat container list, evaluating each container
     # exactly once and carrying the result along.
     containers = rec {
-      all =
-        concatLists
-        (mapAttrsToList (
-            _:
-              mapAttrsToList (
-                _: container: container
-              )
-          )
-          cfg.settings.containers);
+      all = containerList config;
 
       lib = {
         # f :: container -> attrset; results merged into one attrset
