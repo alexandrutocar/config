@@ -140,21 +140,17 @@ in {
         containers = {
           porti = {
             ${mid} = {
+              persistence = {
+                state = {
+                  "/var/lib/pocket-id" = {};
+                };
+              };
+
               credential = {
                 secret = ./_secret/credential.secret.encrypted;
               };
 
               modules = recursive ./_config;
-
-              nspawn = {
-                settings = {
-                  Files = {
-                    Bind = [
-                      "${state.services.pocket-id}:/var/lib/pocket-id:idmap"
-                    ];
-                  };
-                };
-              };
 
               rules = {
                 networkTraffic = let

@@ -21,6 +21,13 @@ in {
         containers = {
           intra = {
             ${mid} = {
+              persistence = {
+                state = {
+                  "/var/lib/n8n" = {};
+                  "/var/lib/n8n.assets" = {};
+                };
+              };
+
               credential = {
                 secret = ./_secret/credential.secret.encrypted;
               };
@@ -32,17 +39,6 @@ in {
               };
 
               modules = recursive ./_config;
-
-              nspawn = {
-                settings = {
-                  Files = {
-                    Bind = [
-                      "/state/var/lib/machines/${mid}/var/lib/n8n:/var/lib/n8n:idmap"
-                      "/state/var/lib/machines/${mid}/var/lib/n8n.assets:/var/lib/n8n.assets:idmap"
-                    ];
-                  };
-                };
-              };
 
               rules = {
                 networkTraffic = {

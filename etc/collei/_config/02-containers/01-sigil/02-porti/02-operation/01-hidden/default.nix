@@ -18,6 +18,12 @@ in {
         containers = {
           porti = {
             ${mid} = {
+              persistence = {
+                state = {
+                  "/var/lib/tor/onion/notes" = {};
+                };
+              };
+
               credential = {
                 secret = ./_secret/credential.secret.encrypted;
               };
@@ -29,16 +35,6 @@ in {
               };
 
               modules = recursive ./_config;
-
-              nspawn = {
-                settings = {
-                  Files = {
-                    Bind = [
-                      "/state/var/lib/machines/${mid}/var/lib/tor/onion/notes:/var/lib/tor/onion/notes:idmap"
-                    ];
-                  };
-                };
-              };
 
               rules = {
                 networkTraffic = {

@@ -18,6 +18,12 @@ in {
         containers = {
           intra = {
             ${mid} = {
+              persistence = {
+                state = {
+                  "/var/lib/containers" = {};
+                };
+              };
+
               credential = {
                 secret = ./_secret/credential.secret.encrypted;
               };
@@ -33,9 +39,6 @@ in {
               nspawn = {
                 settings = {
                   Files = {
-                    Bind = [
-                      "/state/var/lib/machines/${mid}/var/lib/containers:/var/lib/containers:idmap"
-                    ];
                     BindReadOnly = [
                       "/nix/var/nix/daemon-socket:/nix/var/nix/daemon-socket"
                     ];

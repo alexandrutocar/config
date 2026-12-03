@@ -20,23 +20,19 @@ in {
         containers = {
           intra = {
             ${mid} = {
+              persistence = {
+                state = {
+                  "/var/lib/davis/homes" = {};
+                  "/var/lib/davis/public" = {};
+                  "/var/lib/davis/data.db".type = "file";
+                };
+              };
+
               credential = {
                 secret = ./_secret/credential.secret.encrypted;
               };
 
               modules = recursive ./_config;
-
-              nspawn = {
-                settings = {
-                  Files = {
-                    Bind = [
-                      "/state/var/lib/machines/${mid}/var/lib/davis/homes:/var/lib/davis/homes:idmap"
-                      "/state/var/lib/machines/${mid}/var/lib/davis/public:/var/lib/davis/public:idmap"
-                      "/state/var/lib/machines/${mid}/var/lib/davis/data.db:/var/lib/davis/data.db:idmap"
-                    ];
-                  };
-                };
-              };
 
               rules = {
                 networkTraffic = {

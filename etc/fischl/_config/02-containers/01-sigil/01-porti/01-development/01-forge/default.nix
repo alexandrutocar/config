@@ -19,16 +19,6 @@ in let
 
   mid = "ea3680ca-4e51-4e86-b467-7f85d573834e";
 in let
-  state = let
-    container = "/state/var/lib/machines/${mid}";
-  in {
-    inherit container;
-
-    services = {
-      forgejo = "${container}/var/lib/forgejo";
-    };
-  };
-
   backup = let
     name = mid;
   in {
@@ -152,6 +142,15 @@ in {
         containers = {
           porti = {
             ${mid} = {
+              persistence = {
+                state = {
+                  "/etc/ssh/ssh_host_ed25519_key".type = "file";
+                  "/etc/ssh/ssh_host_ed25519_key.pub".type = "file";
+
+                  "/var/lib/forgejo" = {};
+                };
+              };
+
               credential = {
                 secret = ./_secret/credential.secret.encrypted;
               };
@@ -163,18 +162,6 @@ in {
               };
 
               modules = recursive ./_config;
-
-              nspawn = {
-                settings = {
-                  Files = {
-                    Bind = [
-                      "${state.services.forgejo}:/var/lib/forgejo:idmap"
-                      "/state/var/lib/machines/${mid}/etc/ssh/ssh_host_ed25519_key:/etc/ssh/ssh_host_ed25519_key:idmap"
-                      "/state/var/lib/machines/${mid}/etc/ssh/ssh_host_ed25519_key.pub:/etc/ssh/ssh_host_ed25519_key.pub:idmap"
-                    ];
-                  };
-                };
-              };
 
               rules = {
                 networkTraffic = let

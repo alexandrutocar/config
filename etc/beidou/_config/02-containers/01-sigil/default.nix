@@ -16,6 +16,18 @@ in {
         };
       };
 
+      storage = {
+        blobs = {
+          root = "/blobs";
+          zfsDataset = "pool/blobs";
+        };
+
+        state = {
+          root = "/state";
+          zfsDataset = "pool/state";
+        };
+      };
+
       network = let
         systemSite = addresses.on-prem.specht;
       in {

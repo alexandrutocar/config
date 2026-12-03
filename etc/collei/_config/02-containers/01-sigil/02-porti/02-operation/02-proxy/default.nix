@@ -22,6 +22,12 @@ in {
         containers = {
           porti = {
             ${mid} = {
+              persistence = {
+                state = {
+                  "/var/lib/caddy" = {};
+                };
+              };
+
               credential = {
                 secret = ./_secret/credential.secret.encrypted;
               };
@@ -41,16 +47,6 @@ in {
               };
 
               modules = recursive ./_config;
-
-              nspawn = {
-                settings = {
-                  Files = {
-                    Bind = [
-                      "/state/var/lib/machines/${mid}/var/lib/caddy:/var/lib/caddy:idmap"
-                    ];
-                  };
-                };
-              };
 
               rules = {
                 publishedPorts = let

@@ -148,6 +148,17 @@ in {
         containers = {
           porti = {
             ${mid} = {
+              persistence = {
+                blobs = {
+                  "/var/lib/navidrome/libraries" = {};
+
+                  "/var/cache/navidrome" = {};
+                };
+                state = {
+                  "/var/lib/navidrome" = {};
+                };
+              };
+
               credential = {
                 secret = ./_secret/credential.secret.encrypted;
               };
@@ -159,18 +170,6 @@ in {
               };
 
               modules = recursive ./_config;
-
-              nspawn = {
-                settings = {
-                  Files = {
-                    Bind = [
-                      "${state.services.navidrome}:/var/lib/navidrome:idmap"
-                      "${state.blobs.container}/var/cache/navidrome:/var/cache/navidrome:idmap"
-                      "${state.blobs.services.navidrome}/libraries/:/var/lib/navidrome/libraries/:idmap"
-                    ];
-                  };
-                };
-              };
 
               rules = {
                 networkTraffic = let

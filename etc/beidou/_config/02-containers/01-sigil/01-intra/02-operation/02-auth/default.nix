@@ -20,22 +20,18 @@ in {
         containers = {
           intra = {
             ${mid} = {
+              persistence = {
+                state = {
+                  "/var/lib/lldap/users.db".type = "file";
+                  "/var/lib/pocket-id" = {};
+                };
+              };
+
               credential = {
                 secret = ./_secret/credential.secret.encrypted;
               };
 
               modules = recursive ./_config;
-
-              nspawn = {
-                settings = {
-                  Files = {
-                    Bind = [
-                      "/state/var/lib/machines/${mid}/var/lib/lldap/users.db:/var/lib/lldap/users.db:idmap"
-                      "/state/var/lib/machines/${mid}/var/lib/pocket-id:/var/lib/pocket-id:idmap"
-                    ];
-                  };
-                };
-              };
 
               rules = {
                 networkTraffic = {

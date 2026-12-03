@@ -18,21 +18,17 @@ in {
         containers = {
           porti = {
             ${mid} = {
+              persistence = {
+                state = {
+                  "/var/lib/stalwart" = {};
+                };
+              };
+
               credential = {
                 secret = ./_secret/credential.secret.encrypted;
               };
 
               modules = recursive ./_config;
-
-              nspawn = {
-                settings = {
-                  Files = {
-                    Bind = [
-                      "/state/var/lib/machines/${mid}/var/lib/stalwart:/var/lib/stalwart:idmap"
-                    ];
-                  };
-                };
-              };
 
               rules = {
                 networkTraffic = {
