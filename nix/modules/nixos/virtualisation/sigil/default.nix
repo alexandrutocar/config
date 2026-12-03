@@ -166,6 +166,13 @@ in let
         )))
     |> concatLists;
 in {
+  # MODULES
+  # -------
+  # Built-in sigil modules, by their host parts: each registers its container
+  # part through `services.sigil.containerModules`. Listed by hand, so their
+  # order is visible and an unfinished module can be left out.
+  imports = [];
+
   options = let
     inherit (lib) hashString;
     inherit (lib.extra) ip;
@@ -226,6 +233,27 @@ in {
     services.sigil = {
       enable = mkEnableOption "sigil";
 
+      containerModules = mkOption {
+        type = listOf deferredModule;
+        default = [];
+        internal = true;
+        description = ''
+          Container parts of sigil modules, imported into every container's
+          options next to sigil's own. A module's host part registers its
+          container part here and turns what containers set into host
+          configuration.
+
+          A container part declares options under its module's own name, and
+          sets only container options: its own, plus `modules`, `nspawn.flags`
+          and `nspawn.settings`. It gets the container's `config`, its `name`
+          and `hostConfig`, the host's configuration.
+
+          Define this unconditionally: never under `mkIf`, never from
+          `settings.containers`. The containers' type is built from it, so a
+          definition that depends on them recurses forever.
+        '';
+      };
+
       settings = {
         containers = mkOption {
           type = let
@@ -264,6 +292,9 @@ in {
                     name,
                     ...
                   } @ containerArgs: {
+                    # Container parts of sigil modules.
+                    imports = cfg.containerModules;
+
                     options = let
                       # EVALUATION
                       # ----------
@@ -851,6 +882,9 @@ in {
                     };
 
                     config = {
+                      # Container parts read host-wide settings through it.
+                      _module.args.hostConfig = host.config;
+
                       nspawn = {
                         # No flags are a requirement for sigil to work correctly, but
                         # having a stable machine id can improve debugging experience.
