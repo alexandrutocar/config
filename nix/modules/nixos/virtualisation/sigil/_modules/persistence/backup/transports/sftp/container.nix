@@ -1,49 +1,64 @@
 # SFTP
 # ----
-# Container part of the backup submodule's SFTP transport: `sftp` on the
-# container's targets, its account on the server.
+# Container part of the backup submodule's SFTP transport: `transport.sftp`
+# on the container's targets, the repository and the account it is in.
 {lib, ...}: let
   inherit (lib.options) mkOption;
-  inherit (lib.types) attrsOf nullOr str submodule;
+  inherit (lib.types) attrsOf nullOr port str submodule;
 in {
-  # Extends the targets: declared with a type alone, so the declarations
-  # merge.
+  # Extends the targets' transport: declared with a type alone, so the
+  # declarations merge.
   options.persistence.backup = mkOption {
     type = attrsOf (submodule {
-      options.sftp = mkOption {
-        type = nullOr (submodule {
-          options = {
-            user = mkOption {
-              type = str;
-              example = "u542221-sub3";
-              description = "The container's account on the server.";
-            };
+      options.transport = mkOption {
+        type = submodule {
+          options.sftp = mkOption {
+            type = nullOr (submodule {
+              options = {
+                host = mkOption {
+                  type = str;
+                  example = "u542221-sub3.your-storagebox.de";
+                  description = "The SFTP server to log in to.";
+                };
 
-            host = mkOption {
-              type = nullOr str;
-              default = null;
-              example = "u542221-sub3.your-storagebox.de";
-              description = "The host name to log in to, if not the server's own.";
-            };
+                port = mkOption {
+                  type = port;
+                  default = 22;
+                  example = 23;
+                  description = "The SFTP server's port.";
+                };
 
-            path = mkOption {
-              type = nullOr str;
-              default = null;
-              example = "/home/backup";
-              description = "The repository on the account, if not the server's own.";
-            };
+                hostKey = mkOption {
+                  type = str;
+                  example = "ssh-ed25519 AAAA…";
+                  description = "The server's SSH host key, added to the host's known hosts.";
+                };
 
-            key = mkOption {
-              type = str;
-              description = ''
-                The account's SSH private key, encrypted for the host under the
-                name `<user>@<host>`, the base64 lines only.
-              '';
-            };
+                user = mkOption {
+                  type = str;
+                  example = "u542221-sub3";
+                  description = "The container's account on the server.";
+                };
+
+                path = mkOption {
+                  type = str;
+                  example = "/home/backup";
+                  description = "The repository on the account.";
+                };
+
+                key = mkOption {
+                  type = str;
+                  description = ''
+                    The account's SSH private key, encrypted for the host under
+                    the name `<user>@<host>`, the base64 lines only.
+                  '';
+                };
+              };
+            });
+            default = null;
+            description = "Reach the repository over SFTP.";
           };
-        });
-        default = null;
-        description = "The container's account on a server reached over SFTP.";
+        };
       };
     });
   };

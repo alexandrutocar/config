@@ -2,22 +2,20 @@
 # -------------------
 # An evaluation check of persistence's backup submodule. Covers:
 #   - one restic job per container and target its entries copy to, on the
-#     target's own account, with the server's and the target's restic
-#     settings merged
+#     target's own repository, with the target's restic settings merged in
 #   - entries on a ZFS store are read from the job's snapshot, others live;
 #     excludes and SQLite databases are left out, the databases staged
 #   - the job waits for its snapshot, which stops the entries' units, each
 #     once; a job without ZFS stores gets no snapshot
-#   - the server's host key is known
+#   - the target's host key is known
 #   - a second transport plugs in: a fixture registered by this check alone
 #     gets its own job, repository, environment and credentials, and no host
 #     key
 #   - an entry without copy warns, one with `copy = []` does not
 #   - a container without copies gets no job
-#   - a copy to an undeclared target, a target on an undeclared server, a
-#     target over another transport than its server's, a server with no or
-#     two transports and a path that is not relative fail the build, naming
-#     the server, or the container and entry
+#   - a copy to an undeclared target, a target with no or two transports and
+#     a path that is not relative fail the build, naming the container and
+#     entry
 #
 # Nothing is built or backed up: the check reads options of evaluated hosts,
 # and fails evaluation naming each failed case. The VM test with a restore
@@ -42,49 +40,47 @@
 
   group = "test";
 
-  # A transport of the check's own, to show one plugs in: the servers get
-  # `fixture.url`, the targets `fixture.bucket`.
-  fixture = {lib, ...}: let
-    inherit (lib.options) mkOption;
-    inherit (lib.types) attrsOf nullOr str submodule;
-
-    extend = options:
-      mkOption {
-        type = attrsOf (submodule {
-          options.fixture = mkOption {
-            type = nullOr (submodule {inherit options;});
-            default = null;
-          };
-        });
-      };
-  in {
-    options.services.sigil.settings.backups = extend {
-      url = mkOption {type = str;};
-    };
-
+  # A transport of the check's own, to show one plugs in: the targets get
+  # `transport.fixture = { url; bucket; }`.
+  fixture = {
     config.services.sigil = {
       containerModules = [
-        {
-          options.persistence.backup = extend {
-            bucket = mkOption {type = str;};
+        ({lib, ...}: let
+          inherit (lib.options) mkOption;
+          inherit (lib.types) attrsOf nullOr str submodule;
+        in {
+          options.persistence.backup = mkOption {
+            type = attrsOf (submodule {
+              options.transport = mkOption {
+                type = submodule {
+                  options.fixture = mkOption {
+                    type = nullOr (submodule {
+                      options = {
+                        url = mkOption {type = str;};
+                        bucket = mkOption {type = str;};
+                      };
+                    });
+                    default = null;
+                  };
+                };
+              };
+            });
           };
-        }
+        })
       ];
 
       backupTransports.fixture.render = {
-        server,
-        target,
+        settings,
         credentials,
       }: {
-        repository = "fixture:${server.url}/${target.bucket}";
+        repository = "fixture:${settings.url}/${settings.bucket}";
         environment.FIXTURE_KEY_FILE = "${credentials}/fixture";
         credentials.fixture = "not a credential";
       };
     };
   };
 
-  # A host with a ZFS store, a plain store, one backup server and the given
-  # modules.
+  # A host with a ZFS store, a plain store and the given modules.
   # Loads nixpkgs from `toString pkgs.path`, as the containers do.
   host = modules:
     (import "${toString pkgs.path}/nixos/lib/eval-config.nix" {
@@ -114,19 +110,6 @@
                   blobs.root = "/blobs";
                 };
 
-                backups.box = {
-                  sftp = {
-                    host = "backup.example";
-                    port = 23;
-                    path = "/home/backup";
-                    hostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExampleExample";
-                  };
-
-                  restic.pruneOpts = ["--keep-daily 14"];
-                };
-
-                backups.depot.fixture.url = "https://depot.example";
-
                 network = {
                   ula.prefix = "fd00:1:2::/48";
                   hostAddress = "fd00:1:2::1";
@@ -149,12 +132,18 @@
   };
 
   target = user: {
-    server = "box";
     password = "not a credential";
-    sftp = {
+
+    transport.sftp = {
+      host = "${user}.backup.example";
+      port = 23;
+      hostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExampleExample";
       inherit user;
+      path = "/home/backup";
       key = "not a credential";
     };
+
+    restic.pruneOpts = ["--keep-daily 14"];
   };
 
   good = host [
@@ -215,9 +204,11 @@
         remote = target "u2";
 
         depot = {
-          server = "depot";
           password = "not a credential";
-          fixture.bucket = "files";
+          transport.fixture = {
+            url = "https://depot.example";
+            bucket = "files";
+          };
         };
       };
     })
@@ -253,30 +244,23 @@
       ];
 
       backup = {
-        attic = target "u1" // {server = "nowhere";};
-
-        crossed = {
-          server = "box";
+        attic = {
           password = "not a credential";
-          fixture.bucket = "crossed";
         };
+
+        both =
+          target "u1"
+          // {
+            transport = {
+              inherit ((target "u1").transport) sftp;
+              fixture = {
+                url = "https://both.example";
+                bucket = "both";
+              };
+            };
+          };
       };
     })
-
-    {
-      services.sigil.settings.backups = {
-        empty = {};
-
-        both = {
-          fixture.url = "https://both.example";
-          sftp = {
-            host = "both.example";
-            path = "/";
-            hostKey = "ssh-ed25519 AAAA";
-          };
-        };
-      };
-    }
   ];
 
   job = mid: "${mid}-remote";
@@ -300,14 +284,7 @@
     |> map (assertion: assertion.message)
     |> filter (hasPrefix "sigil: ${group}/${mid} ");
 
-  # And of those about the servers.
-  failedServers =
-    bad.assertions
-    |> filter (assertion: !assertion.assertion)
-    |> map (assertion: assertion.message)
-    |> filter (hasPrefix "sigil: settings.backups.");
-
-  failed' = failedOf bad mids.zfs ++ failedServers;
+  failed' = failedOf bad mids.zfs;
 
   reports = infix: any (hasInfix infix) failed';
 
@@ -317,12 +294,12 @@
     "a job per container and target it copies to" =
       attrNames good.services.restic.backups == [(job mids.zfs) depotJob (job mids.plain)];
 
-    "the job uses the target's account on the server" =
+    "the job uses the target's repository" =
       (resticOf good mids.zfs).repository
-      == "sftp:u1@backup.example:/home/backup"
-      && (resticOf good mids.plain).repository == "sftp:u2@backup.example:/home/backup";
+      == "sftp:u1@u1.backup.example:/home/backup"
+      && (resticOf good mids.plain).repository == "sftp:u2@u2.backup.example:/home/backup";
 
-    "the server's and the target's restic settings merge" =
+    "the target's restic settings merge" =
       (resticOf good mids.zfs).pruneOpts
       == ["--keep-daily 14"]
       && (resticOf good mids.zfs).extraBackupArgs == ["--limit-upload 1024"];
@@ -360,8 +337,8 @@
       !(good.systemd.services ? ${snapshotUnit mids.plain})
       && !(elem "${snapshotUnit mids.plain}.service" (serviceOf good mids.plain).requires);
 
-    "the server's host key is known" =
-      good.programs.ssh.knownHosts.sigil-backup-box.hostNames == ["[backup.example]:23"];
+    "the target's host key is known" =
+      good.programs.ssh.knownHosts."sigil-backup-${job mids.zfs}".hostNames == ["[u1.backup.example]:23"];
 
     "a second transport gets its own job, repository and credentials" =
       good.services.restic.backups.${depotJob}.repository
@@ -370,7 +347,7 @@
       == "/run/credentials/restic-backups-${depotJob}.service/fixture";
 
     "a transport without host keys adds none" =
-      attrNames good.programs.ssh.knownHosts == ["sigil-backup-box"];
+      !(good.programs.ssh.knownHosts ? "sigil-backup-${depotJob}");
 
     "an entry without copy warns" =
       warns ''persistence.stores.state."/var/lib/undecided" has no copy'';
@@ -381,20 +358,14 @@
     "a valid configuration passes the checks" =
       failedOf good mids.zfs == [] && failedOf good mids.plain == [];
 
-    "a target over another transport than its server's fails, named" =
-      reports ''persistence.backup.crossed: sets fixture, but its server "box" is reached over sftp'';
+    "a target without a transport fails, named" =
+      reports "persistence.backup.attic.transport: sets no transport";
 
-    "a server without a transport fails, named" =
-      reports "settings.backups.empty: sets no transport";
-
-    "a server with two transports fails, named" =
-      reports "settings.backups.both: sets fixture, sftp";
+    "a target with two transports fails, named" =
+      reports "persistence.backup.both.transport: sets fixture, sftp";
 
     "a copy to an undeclared target fails, named" =
       reports ''persistence.stores.state."/var/lib/app": copy to "cold": no such target'';
-
-    "a target on an undeclared server fails, named" =
-      reports ''persistence.backup.attic: no such server "nowhere"'';
 
     "an absolute exclude fails, named" =
       reports ''copy to "cold": "/absolute" is not a path relative to the entry'';

@@ -2,8 +2,8 @@
 # ------
 # Container part of persistence's backup submodule: `copy` on every
 # persistence entry, naming the targets it goes to, and
-# `persistence.backup.<target>`, the container's own account on one of the
-# host's backup servers. Each transport adds its own settings to the targets.
+# `persistence.backup.<target>`, the repositories they go to. Each transport
+# adds its own settings to the targets' `transport`.
 {lib, ...}: let
   inherit (lib.options) literalExpression mkOption;
   inherit (lib.types) attrsOf deferredModule listOf nullOr str submodule;
@@ -65,13 +65,13 @@ in {
     backup = mkOption {
       type = attrsOf (submodule {
         options = {
-          server = mkOption {
-            type = str;
-            example = "storagebox";
+          transport = mkOption {
+            type = submodule {};
+            default = {};
             description = ''
-              The backup server, one of the host's
-              `services.sigil.settings.backups`. The target sets that server's
-              transport too, by its name: `sftp = { … }`.
+              How the target's repository is reached: exactly one transport,
+              set by name with all its settings, `sftp = { … }`. Each
+              transport adds its own option here.
             '';
           };
 
@@ -87,10 +87,16 @@ in {
           restic = mkOption {
             type = deferredModule;
             default = {};
-            example = literalExpression ''{ extraBackupArgs = [ "--limit-upload 1024" ]; }'';
+            example = literalExpression ''
+              { lib, ... }: {
+                pruneOpts = [ "--keep-hourly 48" "--keep-daily 14" "--keep-weekly 8" "--keep-monthly 24" "--keep-yearly 10" ];
+                extraBackupArgs = [ "--limit-upload 1024" ];
+              }
+            '';
             description = ''
               Merged into the target's job,
-              `services.restic.backups.<mid>-<target>`, after the server's own.
+              `services.restic.backups.<mid>-<target>`. The submodule's own
+              defaults (initialize, the hourly timer) use `mkDefault`.
             '';
           };
 
@@ -99,7 +105,8 @@ in {
             default = {};
             description = ''
               Merged into the job's unit,
-              `systemd.services.restic-backups-<mid>-<target>`.
+              `systemd.services.restic-backups-<mid>-<target>`. Idle CPU and I/O
+              scheduling are set with `mkDefault`.
             '';
           };
         };
@@ -107,8 +114,8 @@ in {
       default = {};
       description = ''
         The container's backup targets, by a name its entries use in `copy`:
-        each an account on one of the host's backup servers, with its own
-        repository and credentials, and its own restic job.
+        each a repository of its own, complete in itself, with its own restic
+        job.
       '';
     };
   };

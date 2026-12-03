@@ -1,7 +1,7 @@
 # BACKUP
 # ------
-# Host part of persistence's backup submodule: the host's backup servers, one
-# restic job per container and target its entries copy to, ZFS snapshots taken
+# Host part of persistence's backup submodule: one restic job per container
+# and target its entries copy to, ZFS snapshots taken
 # with the entries' units stopped, and the checks and 3-2-1 warnings. How a
 # job reaches its server is left to a transport, `./transports/<name>`.
 {
@@ -13,12 +13,12 @@
   inherit (lib.attrsets) attrNames listToAttrs nameValuePair optionalAttrs;
   inherit (lib.extra.cs.systemd) credentialsDirectory mkSetCredentialEncrypted;
   inherit (lib.extra.sigil) containerList;
-  inherit (lib.lists) all concatMap elem filter head length optional optionals unique;
+  inherit (lib.lists) all concatMap elem filter head length optional unique;
   inherit (lib.meta) getExe;
   inherit (lib.modules) mkDefault mkIf mkMerge;
-  inherit (lib.options) literalExpression mkOption;
+  inherit (lib.options) mkOption;
   inherit (lib.strings) concatMapStringsSep concatStringsSep escapeShellArgs hasPrefix optionalString splitString;
-  inherit (lib.types) attrsOf deferredModule functionTo raw submodule;
+  inherit (lib.types) attrsOf functionTo raw submodule;
 
   cfg = config.services.sigil;
 
@@ -31,8 +31,8 @@
 
   transports = attrNames cfg.backupTransports;
 
-  # The transports a server or a target sets: exactly one, once checked.
-  transportsOf = settings: filter (transport: settings.${transport} or null != null) transports;
+  # The transports a target sets: exactly one, once checked.
+  transportsOf = target: filter (transport: target.transport.${transport} or null != null) transports;
 
   describe = names:
     if names == []
@@ -45,8 +45,8 @@
     !(hasPrefix "/" path)
     && all (segment: !(elem segment ["" "." ".."])) (splitString "/" path);
 
-  # One job per container and target its entries copy to, once the target,
-  # its server and their transport agree; the checks report the rest.
+  # One job per container and target its entries copy to, once the target
+  # exists and sets one transport; the checks report the rest.
   jobs =
     containerList config
     |> concatMap (container: let
@@ -57,19 +57,12 @@
       entries
       |> concatMap (entry: map (copy: copy.target) (copiesOf entry))
       |> unique
-      |> filter (name: let
-        account = container.persistence.backup.${name};
-        server = cfg.settings.backups.${account.server};
-      in
+      |> filter (name:
         container.persistence.backup ? ${name}
-        && cfg.settings.backups ? ${account.server}
-        && length (transportsOf server) == 1
-        && transportsOf account == transportsOf server)
+        && length (transportsOf container.persistence.backup.${name}) == 1)
       |> map (name: let
-        inherit (account) server;
         account = container.persistence.backup.${name};
-        backup = cfg.settings.backups.${server};
-        transport = head (transportsOf backup);
+        transport = head (transportsOf account);
 
         job = "${container.mid}-${name}";
         serviceName = "restic-backups-${job}";
@@ -85,8 +78,7 @@
             knownHosts = null;
           }
           // cfg.backupTransports.${transport}.render {
-            server = backup.${transport};
-            target = account.${transport};
+            settings = account.transport.${transport};
             credentials = credentialsDirectory serviceName;
           };
 
@@ -134,10 +126,10 @@
             })
             copy.specials.sqlite);
       in {
-        inherit account backup container datasets job name reach server serviceName snapshot staging transport units;
+        inherit account container datasets job name reach serviceName snapshot staging transport units;
 
         restic = {
-          imports = [backup.restic account.restic];
+          imports = [account.restic];
 
           inherit (reach) repository extraOptions;
 
@@ -189,9 +181,9 @@ in {
         options.render = mkOption {
           type = functionTo raw;
           description = ''
-            How a job reaches its repository. Called with the server's and the
-            target's settings for this transport and the job's credentials
-            directory, `{ server, target, credentials }`, it returns:
+            How a job reaches its repository. Called with the target's settings
+            for this transport and the job's credentials directory,
+            `{ settings, credentials }`, it returns:
 
             - `repository`: restic's repository string
             - `extraOptions`: restic's `-o` options (optional)
@@ -205,47 +197,9 @@ in {
       default = {};
       internal = true;
       description = ''
-        The transports a backup server can be reached over, by name. Each
-        transport also adds an option of that name to the servers and to the
-        containers' targets.
-      '';
-    };
-
-    settings.backups = mkOption {
-      type = attrsOf (submodule {
-        options = {
-          restic = mkOption {
-            type = deferredModule;
-            default = {};
-            example = literalExpression ''
-              {
-                pruneOpts = [ "--keep-hourly 48" "--keep-daily 14" "--keep-weekly 8" "--keep-monthly 24" "--keep-yearly 10" ];
-              }
-            '';
-            description = ''
-              Merged into every job on this server,
-              `services.restic.backups.<mid>-<target>`. The submodule's own
-              defaults (initialize, the hourly timer) use `mkDefault`.
-            '';
-          };
-
-          service = mkOption {
-            type = deferredModule;
-            default = {};
-            description = ''
-              Merged into every job's unit,
-              `systemd.services.restic-backups-<mid>-<target>`. Idle CPU and I/O
-              scheduling are set with `mkDefault`.
-            '';
-          };
-        };
-      });
-      default = {};
-      description = ''
-        The host's backup servers, each reached over exactly one transport,
-        set by name: `sftp = { … }`. A container names one as the `server`
-        of each of its targets, `persistence.backup.<target>`, with its own
-        account, repository and restic job there.
+        The transports a target's repository can be reached over, by name.
+        Each transport also adds an option of that name to the targets'
+        `transport`.
       '';
     };
   };
@@ -273,7 +227,7 @@ in {
         (jobs
           |> map (job:
             nameValuePair job.serviceName {
-              imports = [job.backup.service job.account.service];
+              imports = [job.account.service];
 
               requires = optional (job.datasets != []) "sigil-backup-snapshot-${job.job}.service";
               after = optional (job.datasets != []) "sigil-backup-snapshot-${job.job}.service";
@@ -340,60 +294,40 @@ in {
 
     (mkIf cfg.enable {
       assertions =
-        # Each server is reached over exactly one transport.
-        (attrNames cfg.settings.backups
-          |> map (name: let
-            used = transportsOf cfg.settings.backups.${name};
-          in {
-            assertion = length used == 1;
-            message = "sigil: settings.backups.${name}: sets ${describe used}. Set exactly one of: ${concatStringsSep ", " transports}.";
-          }))
-        ++ (containerList config
-          |> concatMap (container: let
-            label = "sigil: ${container.group}/${container.mid}";
-            servers = attrNames cfg.settings.backups;
-            targets = attrNames container.persistence.backup;
-            copies =
-              entriesOf container
-              |> concatMap (entry: map (copy: {inherit entry copy;}) (copiesOf entry));
-          in
-            # Each target is on a declared server, over the server's transport.
-            (targets
-              |> concatMap (name: let
-                account = container.persistence.backup.${name};
-                inherit (account) server;
-                used = transportsOf cfg.settings.backups.${server};
-              in
-                [
-                  {
-                    assertion = elem server servers;
-                    message = ''${label} persistence.backup.${name}: no such server "${server}". The host declares: ${concatStringsSep ", " servers}.'';
-                  }
-                ]
-                ++ optionals (elem server servers && length used == 1) [
-                  {
-                    assertion = transportsOf account == used;
-                    message = ''${label} persistence.backup.${name}: sets ${describe (transportsOf account)}, but its server "${server}" is reached over ${head used}. Set ${head used} alone.'';
-                  }
-                ]))
-            # Each copy goes to a declared target.
-            ++ (copies
-              |> concatMap ({
-                entry,
-                copy,
-              }: let
-                where = ''${label} persistence.stores.${entry.store}."${entry.path}": copy to "${copy.target}"'';
-              in
-                [
-                  {
-                    assertion = elem copy.target targets;
-                    message = "${where}: no such target. The container declares: ${concatStringsSep ", " targets}.";
-                  }
-                ]
-                ++ map (path: {
-                  assertion = isRelative path;
-                  message = ''${where}: "${path}" is not a path relative to the entry.'';
-                }) (copy.exclude ++ copy.specials.sqlite)))));
+        containerList config
+        |> concatMap (container: let
+          label = "sigil: ${container.group}/${container.mid}";
+          targets = attrNames container.persistence.backup;
+          copies =
+            entriesOf container
+            |> concatMap (entry: map (copy: {inherit entry copy;}) (copiesOf entry));
+        in
+          # Each target sets exactly one transport.
+          (targets
+            |> map (name: let
+              used = transportsOf container.persistence.backup.${name};
+            in {
+              assertion = length used == 1;
+              message = "${label} persistence.backup.${name}.transport: sets ${describe used}. Set exactly one of: ${concatStringsSep ", " transports}.";
+            }))
+          # Each copy goes to a declared target.
+          ++ (copies
+            |> concatMap ({
+              entry,
+              copy,
+            }: let
+              where = ''${label} persistence.stores.${entry.store}."${entry.path}": copy to "${copy.target}"'';
+            in
+              [
+                {
+                  assertion = elem copy.target targets;
+                  message = "${where}: no such target. The container declares: ${concatStringsSep ", " targets}.";
+                }
+              ]
+              ++ map (path: {
+                assertion = isRelative path;
+                message = ''${where}: "${path}" is not a path relative to the entry.'';
+              }) (copy.exclude ++ copy.specials.sqlite))));
 
       # The 3-2-1 rule: an entry nobody decided on gets a warning.
       warnings =
@@ -403,25 +337,11 @@ in {
           |> filter (entry: entry.copy or null == null)
           |> map (entry: ''sigil: ${container.group}/${container.mid} persistence.stores.${entry.store}."${entry.path}" has no copy: it is not kept to the 3-2-1 rule, and its data cannot be guaranteed. Name its targets in copy, or set copy = [] if it needs none.''));
 
-      # Host keys from the transports, one entry per server.
+      # Host keys from the transports, one entry per job.
       programs.ssh.knownHosts =
-        attrNames cfg.settings.backups
-        |> map (name: {
-          inherit name;
-          keys =
-            jobs
-            |> filter (job: job.server == name && job.reach.knownHosts != null)
-            |> map (job: job.reach.knownHosts);
-        })
-        |> filter ({keys, ...}: keys != [])
-        |> map ({
-          name,
-          keys,
-        }:
-          nameValuePair "sigil-backup-${name}" {
-            hostNames = keys |> concatMap (key: key.hostNames) |> unique;
-            inherit (head keys) publicKey;
-          })
+        jobs
+        |> filter (job: job.reach.knownHosts != null)
+        |> map (job: nameValuePair "sigil-backup-${job.job}" job.reach.knownHosts)
         |> listToAttrs;
     })
   ];
