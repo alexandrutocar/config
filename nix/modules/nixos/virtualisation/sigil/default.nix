@@ -173,6 +173,7 @@ in {
   # order is visible and an unfinished module can be left out.
   imports = [
     ./_modules/credentials
+    ./_modules/persistence
   ];
 
   options = let
