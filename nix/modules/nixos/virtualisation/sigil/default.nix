@@ -171,7 +171,9 @@ in {
   # Built-in sigil modules, by their host parts: each registers its container
   # part through `services.sigil.containerModules`. Listed by hand, so their
   # order is visible and an unfinished module can be left out.
-  imports = [];
+  imports = [
+    ./_modules/credential
+  ];
 
   options = let
     inherit (lib) hashString;
