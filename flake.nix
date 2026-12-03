@@ -283,6 +283,9 @@
       module-sigil-traffic-rules = import ./nix/modules/nixos/virtualisation/sigil/_tests/traffic-rules.nix {
         inherit pkgs lib self;
       };
+      module-sigil-modules = import ./nix/modules/nixos/virtualisation/sigil/_tests/modules.nix {
+        inherit pkgs lib self;
+      };
       module-sigil-ipv4 = import ./nix/modules/nixos/virtualisation/sigil/_tests/ipv4.nix {
         inherit pkgs lib self;
       };
