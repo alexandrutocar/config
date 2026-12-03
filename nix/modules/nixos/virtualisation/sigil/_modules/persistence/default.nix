@@ -38,6 +38,9 @@
     })
     |> filter (using: using.entries != []);
 in {
+  # The backup submodule, which adds `copy` to every entry.
+  imports = [./backup];
+
   options.services.sigil.settings.storage = mkOption {
     type = attrsOf (submodule {
       options = {
@@ -73,7 +76,7 @@ in {
     '';
     description = ''
       The host's stores, which containers persist paths on with
-      `persistence.<store>`. Sigil does not mount them.
+      `persistence.stores.<store>`. Sigil does not mount them.
     '';
   };
 
@@ -92,16 +95,16 @@ in {
           entries = entriesOf container;
         in
           # Each store named is declared.
-          (attrNames container.persistence
+          (attrNames container.persistence.stores
             |> map (store: {
               assertion = elem store stores;
-              message = "${label} persistence.${store}: no such store. The host declares: ${concatStringsSep ", " stores}.";
+              message = "${label} persistence.stores.${store}: no such store. The host declares: ${concatStringsSep ", " stores}.";
             }))
           # Each path is absolute and normalized.
           ++ (entries
             |> map (entry: {
               assertion = isNormalized entry.path;
-              message = ''${label} persistence.${entry.store}."${entry.path}": not an absolute, normalized path, without a trailing slash, empty, "." or ".." segments or a colon.'';
+              message = ''${label} persistence.stores.${entry.store}."${entry.path}": not an absolute, normalized path, without a trailing slash, empty, "." or ".." segments or a colon.'';
             }))
           # No path is declared twice, on one store or on two.
           ++ (entries
@@ -111,7 +114,7 @@ in {
               on = entries |> filter (entry: entry.path == path) |> map (entry: entry.store);
             in {
               assertion = length on == 1;
-              message = ''${label} persistence: "${path}" is declared ${toString (length on)} times, on ${concatStringsSep ", " on}.'';
+              message = ''${label} persistence.stores: "${path}" is declared ${toString (length on)} times, on ${concatStringsSep ", " on}.'';
             })));
 
       # Directories are created when missing. Mode and owner are left alone,

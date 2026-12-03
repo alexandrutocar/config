@@ -21,16 +21,18 @@ in {
           intra = {
             ${mid} = {
               persistence = {
-                state = [
-                  {
-                    path = "/var/lib/lldap/users.db";
-                    type = "file";
-                  }
-                  {
-                    path = "/var/lib/pocket-id";
-                    type = "directory";
-                  }
-                ];
+                stores = {
+                  state = [
+                    {
+                      path = "/var/lib/lldap/users.db";
+                      type = "file";
+                    }
+                    {
+                      path = "/var/lib/pocket-id";
+                      type = "directory";
+                    }
+                  ];
+                };
               };
 
               credential = {

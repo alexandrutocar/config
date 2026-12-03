@@ -1,7 +1,7 @@
 # PERSISTENCE
 # -----------
 # Container part of the persistence module: each entry of
-# `persistence.<store>` persists one path of the container on one of the
+# `persistence.stores.<store>` persists one path of the container on one of the
 # host's stores, bound in from `<store root>/var/lib/machines/<mid><path>`.
 {
   config,
@@ -12,7 +12,7 @@
   inherit (lib.lists) filter;
   inherit (lib.modules) mkIf;
   inherit (lib.options) literalExpression mkOption;
-  inherit (lib.types) attrsOf bool enum listOf str submodule;
+  inherit (lib.types) attrsOf bool enum listOf nullOr str submodule;
 
   persistence = import ./lib.nix {inherit lib;};
 
@@ -31,7 +31,7 @@
   readOnlyBinds = bindsWith true;
 in {
   options = {
-    persistence = mkOption {
+    persistence.stores = mkOption {
       type = attrsOf (listOf (submodule {
         options = {
           path = mkOption {
@@ -59,6 +59,19 @@ in {
             type = bool;
             default = false;
             description = "Whether the container gets the path read-only.";
+          };
+
+          unit = mkOption {
+            type = nullOr str;
+            default = null;
+            example = "forgejo.service";
+            description = ''
+              The unit inside the container that writes the path. The backup
+              submodule stops it while it snapshots the entry's store, so what
+              the unit keeps in several places, a database and repositories
+              say, is consistent across them. A unit named on several entries
+              is stopped once. Null for a path nothing needs stopped for.
+            '';
           };
         };
       }));

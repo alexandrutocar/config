@@ -14,7 +14,7 @@ in rec {
   # `hostPath` is null on a store the host does not declare, which the host
   # part reports; nothing else uses such an entry.
   entries = stores: container:
-    container.persistence
+    container.persistence.stores
     |> mapAttrsToList (store:
       map (entry:
         entry

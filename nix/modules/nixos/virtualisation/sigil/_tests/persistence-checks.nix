@@ -84,7 +84,7 @@
     }).config;
 
   persistenceOf = mid: persistence: {
-    services.sigil.settings.containers.${group}.${mid} = {inherit persistence;};
+    services.sigil.settings.containers.${group}.${mid}.persistence.stores = persistence;
   };
 
   directory = path: {
@@ -184,22 +184,22 @@
       failedOf good mids.user == [];
 
     "an undeclared store fails, named" =
-      reports "persistence.cold: no such store";
+      reports "persistence.stores.cold: no such store";
 
     "a relative path fails, named" =
-      reports ''persistence.state."relative": not an absolute'';
+      reports ''persistence.stores.state."relative": not an absolute'';
 
     "a trailing slash fails, named" =
-      reports ''persistence.state."/var/lib/app/": not an absolute'';
+      reports ''persistence.stores.state."/var/lib/app/": not an absolute'';
 
     "a .. segment fails, named" =
-      reports ''persistence.state."/var/lib/../etc": not an absolute'';
+      reports ''persistence.stores.state."/var/lib/../etc": not an absolute'';
 
     "a path on two stores fails, named" =
-      reports ''persistence: "/twice" is declared 2 times, on blobs, state'';
+      reports ''persistence.stores: "/twice" is declared 2 times, on blobs, state'';
 
     "a path twice on one store fails, named" =
-      reports ''persistence: "/again" is declared 2 times, on state, state'';
+      reports ''persistence.stores: "/again" is declared 2 times, on state, state'';
   };
 
   failed = attrNames (filterAttrs (_: passed: !passed) cases);

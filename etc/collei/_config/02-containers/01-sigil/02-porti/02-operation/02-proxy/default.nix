@@ -23,12 +23,14 @@ in {
           porti = {
             ${mid} = {
               persistence = {
-                state = [
-                  {
-                    path = "/var/lib/caddy";
-                    type = "directory";
-                  }
-                ];
+                stores = {
+                  state = [
+                    {
+                      path = "/var/lib/caddy";
+                      type = "directory";
+                    }
+                  ];
+                };
               };
 
               credential = {

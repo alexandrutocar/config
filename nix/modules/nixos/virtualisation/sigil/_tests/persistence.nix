@@ -84,7 +84,7 @@ in
               ${mids.keeper} = {
                 credential.enable = false;
 
-                persistence = {
+                persistence.stores = {
                   state = [
                     {
                       path = "/var/lib/keep";
