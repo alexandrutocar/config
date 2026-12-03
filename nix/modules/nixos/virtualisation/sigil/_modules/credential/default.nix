@@ -115,14 +115,15 @@ in {
   options = {
     services.sigil.settings.credential = {
       withKey = mkOption {
-        type = enum ["host" "tpm2" "host+tpm2"];
-        default = "host";
+        type = enum ["auto" "host" "tpm2" "host+tpm2"];
+        default = "auto";
         example = "host+tpm2";
         description = ''
           The key `sigil credential` encrypts new credential secrets with
-          (`systemd-creds encrypt --with-key=`). `host+tpm2` binds them to
-          this machine's TPM as well; `host` works on a host without one.
-          Secrets made before keep the key they were made with.
+          (`systemd-creds encrypt --with-key=`). `auto` lets systemd decide on
+          the host: the TPM2 key as well, when it finds a TPM2 device, the host
+          key alone otherwise. Pin `host+tpm2` to refuse silently falling back
+          to the host key. Secrets made before keep the key they were made with.
         '';
       };
     };
