@@ -10,36 +10,53 @@
   inherit (lib.extra.files.list) recursive;
   inherit (lib.modules) mkAfter mkIf;
   inherit (lib.options) literalExpression mkOption;
-  inherit (lib.types) nullOr path;
+  inherit (lib.types) bool nullOr path;
+in let
+  cfg = config.credential;
 in {
-  options.credential = {
-    secret = mkOption {
-      type = nullOr path;
-      default = null;
-      example = literalExpression "./_secret/credential.secret.encrypted";
-      description = ''
-        The container's systemd credential secret, encrypted for the host.
-        The host passes it in, and the container installs it as
-        `/var/lib/systemd/credential.secret` at boot, unless one is there
-        already. Secrets for services inside are encrypted with it, inside
-        the container (`systemd-creds encrypt --with-key=host`), so the host
-        hands over only this one.
+  options = {
+    credential = {
+      enable = mkOption {
+        type = bool;
+        default = true;
+        example = false;
+        description = ''
+          Whether the container has a credential secret. While enabled and
+          `secret` is not set, the build warns, naming the command that
+          creates one. Disable it for a container that keeps no secrets.
+        '';
+      };
 
-        Create it on the host, `<mid hex>` being the MID without dashes:
+      secret = mkOption {
+        type = nullOr path;
+        default = null;
+        example = literalExpression "./_secret/credential.secret.encrypted";
+        description = ''
+          The container's systemd credential secret, encrypted for the host.
+          The host passes it in, and the container installs it as
+          `/var/lib/systemd/credential.secret` at boot, unless one is there
+          already. Secrets for services inside are encrypted with it, inside
+          the container (`systemd-creds encrypt --with-key=host`), so the host
+          hands over only this one.
 
-        ```sh
-        { xxd -r -p <<< "$(systemd-id128 show <mid hex> --app-specific=d3acecba-0dad-4cdf-b8c9-381528936c58 --value)"; head -c 4096 /dev/urandom; } \
-          | systemd-creds encrypt --name=credential.secret --with-key=host+tpm2 - -
-        ```
+          Create it as root on the host the container runs on:
 
-        The name stays `credential.secret`: the blob is bound to it, and
-        decryption fails under any other. `--with-key=host` works too, on a
-        host without a TPM.
-      '';
+          ```sh
+          sigil credential <mid>
+          ```
+
+          Run without a MID, it lists every container on the host still
+          missing its secret, each with that line, its MID filled in.
+
+          It encrypts with `services.sigil.settings.credential.withKey`. The
+          name stays `credential.secret`: the blob is bound to it, and
+          decryption fails under any other.
+        '';
+      };
     };
   };
 
-  config = mkIf (config.credential.secret != null) {
+  config = mkIf (cfg.enable && cfg.secret != null) {
     modules = recursive ./_container;
 
     nspawn = {
