@@ -10,8 +10,10 @@ in {
     enable = true;
 
     settings = {
-      credential = {
-        withKey = "host";
+      systemd = {
+        credential.secret = {
+          withKey = "host";
+        };
       };
 
       network = let

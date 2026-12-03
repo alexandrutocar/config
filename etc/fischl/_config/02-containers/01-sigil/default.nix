@@ -9,8 +9,10 @@ in {
     enable = true;
 
     settings = {
-      credential = {
-        withKey = "host+tpm2";
+      systemd = {
+        credential.secret = {
+          withKey = "host+tpm2";
+        };
       };
 
       network = {

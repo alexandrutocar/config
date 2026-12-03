@@ -48,7 +48,8 @@ in {
           Run without a MID, it lists every container on the host still
           missing its secret, each with that line, its MID filled in.
 
-          It encrypts with `services.sigil.settings.credential.withKey`. The
+          It encrypts with
+          `services.sigil.settings.systemd.credential.secret.withKey`. The
           name stays `credential.secret`: the blob is bound to it, and
           decryption fails under any other.
         '';

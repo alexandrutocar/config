@@ -94,7 +94,7 @@
           systemd-id128 show "''${matches[0]//-/}" --app-specific=d3acecba-0dad-4cdf-b8c9-381528936c58 --value \
             | tr a-f A-F | tr -d '\n' | basenc --base16 --decode
           head -c 4096 /dev/urandom
-        } | systemd-creds encrypt --name=credential.secret --with-key=${cfg.settings.credential.withKey} - -
+        } | systemd-creds encrypt --name=credential.secret --with-key=${cfg.settings.systemd.credential.secret.withKey} - -
       }
 
       [ $# -ge 1 ] || usage
@@ -113,7 +113,7 @@
   };
 in {
   options = {
-    services.sigil.settings.credential = {
+    services.sigil.settings.systemd.credential.secret = {
       withKey = mkOption {
         type = enum ["auto" "host" "tpm2" "host+tpm2"];
         default = "auto";

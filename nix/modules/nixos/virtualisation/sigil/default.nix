@@ -172,7 +172,7 @@ in {
   # part through `services.sigil.containerModules`. Listed by hand, so their
   # order is visible and an unfinished module can be left out.
   imports = [
-    ./_modules/credential
+    ./_modules/credentials
   ];
 
   options = let
