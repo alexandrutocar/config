@@ -22,10 +22,16 @@ in {
           intra = {
             ${mid} = {
               persistence = {
-                state = {
-                  "/var/lib/n8n" = {};
-                  "/var/lib/n8n.assets" = {};
-                };
+                state = [
+                  {
+                    path = "/var/lib/n8n";
+                    type = "directory";
+                  }
+                  {
+                    path = "/var/lib/n8n.assets";
+                    type = "directory";
+                  }
+                ];
               };
 
               credential = {

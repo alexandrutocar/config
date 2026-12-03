@@ -73,7 +73,7 @@ in {
     '';
     description = ''
       The host's stores, which containers persist paths on with
-      `persistence.<store>.<path>`. Sigil does not mount them.
+      `persistence.<store>`. Sigil does not mount them.
     '';
   };
 
@@ -103,7 +103,7 @@ in {
               assertion = isNormalized entry.path;
               message = ''${label} persistence.${entry.store}."${entry.path}": not an absolute, normalized path, without a trailing slash, empty, "." or ".." segments or a colon.'';
             }))
-          # No path is persisted on two stores.
+          # No path is declared twice, on one store or on two.
           ++ (entries
             |> map (entry: entry.path)
             |> unique
@@ -111,7 +111,7 @@ in {
               on = entries |> filter (entry: entry.path == path) |> map (entry: entry.store);
             in {
               assertion = length on == 1;
-              message = ''${label} persistence."${path}": persisted on several stores: ${concatStringsSep ", " on}.'';
+              message = ''${label} persistence: "${path}" is declared ${toString (length on)} times, on ${concatStringsSep ", " on}.'';
             })));
 
       # Directories are created when missing. Mode and owner are left alone,

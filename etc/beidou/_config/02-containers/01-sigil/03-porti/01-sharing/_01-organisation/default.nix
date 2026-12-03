@@ -22,11 +22,20 @@ in {
           porti = {
             ${mid} = {
               persistence = {
-                state = {
-                  "/var/lib/postgresql" = {};
-                  "/var/lib/redis" = {};
-                  "/var/lib/stalwart" = {};
-                };
+                state = [
+                  {
+                    path = "/var/lib/postgresql";
+                    type = "directory";
+                  }
+                  {
+                    path = "/var/lib/redis";
+                    type = "directory";
+                  }
+                  {
+                    path = "/var/lib/stalwart";
+                    type = "directory";
+                  }
+                ];
               };
 
               credential = {

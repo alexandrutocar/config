@@ -19,9 +19,12 @@ in {
           intra = {
             ${mid} = {
               persistence = {
-                state = {
-                  "/var/lib/containers" = {};
-                };
+                state = [
+                  {
+                    path = "/var/lib/containers";
+                    type = "directory";
+                  }
+                ];
               };
 
               credential = {

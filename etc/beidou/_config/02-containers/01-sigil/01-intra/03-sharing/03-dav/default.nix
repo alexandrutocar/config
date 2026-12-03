@@ -21,11 +21,20 @@ in {
           intra = {
             ${mid} = {
               persistence = {
-                state = {
-                  "/var/lib/davis/homes" = {};
-                  "/var/lib/davis/public" = {};
-                  "/var/lib/davis/data.db".type = "file";
-                };
+                state = [
+                  {
+                    path = "/var/lib/davis/homes";
+                    type = "directory";
+                  }
+                  {
+                    path = "/var/lib/davis/public";
+                    type = "directory";
+                  }
+                  {
+                    path = "/var/lib/davis/data.db";
+                    type = "file";
+                  }
+                ];
               };
 
               credential = {

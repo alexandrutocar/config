@@ -16,13 +16,13 @@ in rec {
   entries = stores: container:
     container.persistence
     |> mapAttrsToList (store:
-      mapAttrsToList (path: entry:
+      map (entry:
         entry
         // {
-          inherit store path;
+          inherit store;
           hostPath =
             if stores ? ${store}
-            then hostPath stores.${store}.root container.mid path
+            then hostPath stores.${store}.root container.mid entry.path
             else null;
         }))
     |> concatLists

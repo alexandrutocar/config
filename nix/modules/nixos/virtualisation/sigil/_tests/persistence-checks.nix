@@ -7,8 +7,9 @@
 #   - the host creates directory entries, not file entries
 #   - the container's unit waits for the mounts its entries are on
 #   - a container without entries gets no binds and no directories
-#   - an undeclared store, a path that is not normalized and a path on two
-#     stores fail the build, naming the container and entry
+#   - an undeclared store, a path that is not normalized and a path declared
+#     twice, on one store or on two, fail the build, naming the container
+#     and entry
 #
 # Nothing is built: the check reads options of evaluated hosts, and fails
 # evaluation naming each failed case.
@@ -86,32 +87,40 @@
     services.sigil.settings.containers.${group}.${mid} = {inherit persistence;};
   };
 
+  directory = path: {
+    inherit path;
+    type = "directory";
+  };
+
   good = host [
     (persistenceOf mids.user {
-      state = {
-        "/var/lib/app" = {};
-        "/etc/ssh/ssh_host_ed25519_key" = {
+      state = [
+        (directory "/var/lib/app")
+        {
+          path = "/etc/ssh/ssh_host_ed25519_key";
           type = "file";
           readOnly = true;
-        };
-      };
-      blobs = {
-        "/var/lib/app/media" = {};
-        "/var/cache/app" = {};
-      };
+        }
+      ];
+      blobs = [
+        (directory "/var/lib/app/media")
+        (directory "/var/cache/app")
+      ];
     })
   ];
 
   bad = host [
     (persistenceOf mids.user {
-      cold."/var/lib/cold" = {};
-      state = {
-        "relative" = {};
-        "/var/lib/app/" = {};
-        "/var/lib/../etc" = {};
-        "/twice" = {};
-      };
-      blobs."/twice" = {};
+      cold = [(directory "/var/lib/cold")];
+      state = [
+        (directory "relative")
+        (directory "/var/lib/app/")
+        (directory "/var/lib/../etc")
+        (directory "/twice")
+        (directory "/again")
+        (directory "/again")
+      ];
+      blobs = [(directory "/twice")];
     })
   ];
 
@@ -187,7 +196,10 @@
       reports ''persistence.state."/var/lib/../etc": not an absolute'';
 
     "a path on two stores fails, named" =
-      reports ''persistence."/twice": persisted on several stores: blobs, state'';
+      reports ''persistence: "/twice" is declared 2 times, on blobs, state'';
+
+    "a path twice on one store fails, named" =
+      reports ''persistence: "/again" is declared 2 times, on state, state'';
   };
 
   failed = attrNames (filterAttrs (_: passed: !passed) cases);

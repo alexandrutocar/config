@@ -85,8 +85,19 @@ in
                 credential.enable = false;
 
                 persistence = {
-                  state."/var/lib/keep" = {};
-                  blobs."/var/lib/keep/nested" = {};
+                  state = [
+                    {
+                      path = "/var/lib/keep";
+                      type = "directory";
+                    }
+                  ];
+
+                  blobs = [
+                    {
+                      path = "/var/lib/keep/nested";
+                      type = "directory";
+                    }
+                  ];
                 };
               };
 

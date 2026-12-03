@@ -1,8 +1,8 @@
 # PERSISTENCE
 # -----------
-# Container part of the persistence module: `persistence.<store>.<path>`
-# persists one path of the container on one of the host's stores, bound in
-# from `<store root>/var/lib/machines/<mid><path>`.
+# Container part of the persistence module: each entry of
+# `persistence.<store>` persists one path of the container on one of the
+# host's stores, bound in from `<store root>/var/lib/machines/<mid><path>`.
 {
   config,
   hostConfig,
@@ -12,7 +12,7 @@
   inherit (lib.lists) filter;
   inherit (lib.modules) mkIf;
   inherit (lib.options) literalExpression mkOption;
-  inherit (lib.types) attrsOf bool enum submodule;
+  inherit (lib.types) attrsOf bool enum listOf str submodule;
 
   persistence = import ./lib.nix {inherit lib;};
 
@@ -32,11 +32,19 @@
 in {
   options = {
     persistence = mkOption {
-      type = attrsOf (attrsOf (submodule {
+      type = attrsOf (listOf (submodule {
         options = {
+          path = mkOption {
+            type = str;
+            example = "/var/lib/pocket-id";
+            description = ''
+              The path inside the container. Absolute and normalized: no
+              trailing slash, no empty, `.` or `..` segments, and no colon.
+            '';
+          };
+
           type = mkOption {
             type = enum ["directory" "file"];
-            default = "directory";
             example = "file";
             description = ''
               What the path is. The host creates a missing directory, owned by
@@ -57,16 +65,30 @@ in {
       default = {};
       example = literalExpression ''
         {
-          state."/var/lib/navidrome" = {};
-          blobs."/var/lib/navidrome/libraries" = {};
-          state."/etc/ssh/ssh_host_ed25519_key".type = "file";
+          state = [
+            {
+              path = "/var/lib/navidrome";
+              type = "directory";
+            }
+            {
+              path = "/etc/ssh/ssh_host_ed25519_key";
+              type = "file";
+            }
+          ];
+
+          blobs = [
+            {
+              path = "/var/lib/navidrome/libraries";
+              type = "directory";
+            }
+          ];
         }
       '';
       description = ''
         Paths of the container persisted on the host's stores
-        (`services.sigil.settings.storage`), by store, then by the path
-        inside the container. Everything else is lost when the
-        ephemeral container stops.
+        (`services.sigil.settings.storage`): per store, a list of entries,
+        each with its path inside the container and its type. Everything
+        else is lost when the ephemeral container stops.
 
         `<path>` on a store mounted at `<root>` lives on the host at
         `<root>/var/lib/machines/<mid><path>`. A path may sit inside another,

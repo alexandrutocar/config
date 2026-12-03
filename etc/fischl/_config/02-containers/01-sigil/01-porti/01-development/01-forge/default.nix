@@ -143,12 +143,20 @@ in {
           porti = {
             ${mid} = {
               persistence = {
-                state = {
-                  "/etc/ssh/ssh_host_ed25519_key".type = "file";
-                  "/etc/ssh/ssh_host_ed25519_key.pub".type = "file";
-
-                  "/var/lib/forgejo" = {};
-                };
+                state = [
+                  {
+                    path = "/etc/ssh/ssh_host_ed25519_key.pub";
+                    type = "file";
+                  }
+                  {
+                    path = "/etc/ssh/ssh_host_ed25519_key";
+                    type = "file";
+                  }
+                  {
+                    path = "/var/lib/forgejo";
+                    type = "directory";
+                  }
+                ];
               };
 
               credential = {

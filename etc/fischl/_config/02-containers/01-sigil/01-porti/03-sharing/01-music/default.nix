@@ -149,14 +149,23 @@ in {
           porti = {
             ${mid} = {
               persistence = {
-                blobs = {
-                  "/var/lib/navidrome/libraries" = {};
+                blobs = [
+                  {
+                    path = "/var/lib/navidrome/libraries";
+                    type = "directory";
+                  }
+                  {
+                    path = "/var/cache/navidrome";
+                    type = "directory";
+                  }
+                ];
 
-                  "/var/cache/navidrome" = {};
-                };
-                state = {
-                  "/var/lib/navidrome" = {};
-                };
+                state = [
+                  {
+                    path = "/var/lib/navidrome";
+                    type = "directory";
+                  }
+                ];
               };
 
               credential = {

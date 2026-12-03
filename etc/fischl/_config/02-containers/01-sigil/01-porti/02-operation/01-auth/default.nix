@@ -141,9 +141,12 @@ in {
           porti = {
             ${mid} = {
               persistence = {
-                state = {
-                  "/var/lib/pocket-id" = {};
-                };
+                state = [
+                  {
+                    path = "/var/lib/pocket-id";
+                    type = "directory";
+                  }
+                ];
               };
 
               credential = {

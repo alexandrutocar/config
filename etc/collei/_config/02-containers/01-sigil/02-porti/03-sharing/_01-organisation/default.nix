@@ -19,9 +19,12 @@ in {
           porti = {
             ${mid} = {
               persistence = {
-                state = {
-                  "/var/lib/stalwart" = {};
-                };
+                state = [
+                  {
+                    path = "/var/lib/stalwart";
+                    type = "directory";
+                  }
+                ];
               };
 
               credential = {

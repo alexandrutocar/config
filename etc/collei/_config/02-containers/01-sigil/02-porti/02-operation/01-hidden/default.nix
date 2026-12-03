@@ -19,9 +19,12 @@ in {
           porti = {
             ${mid} = {
               persistence = {
-                state = {
-                  "/var/lib/tor/onion/notes" = {};
-                };
+                state = [
+                  {
+                    path = "/var/lib/tor/onion/notes";
+                    type = "directory";
+                  }
+                ];
               };
 
               credential = {
