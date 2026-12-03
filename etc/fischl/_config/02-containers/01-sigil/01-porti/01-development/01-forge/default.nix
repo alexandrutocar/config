@@ -212,6 +212,27 @@ in {
                       ];
                       sourceAddresses = with target.addresses; [ipv4.address];
                     })
+                    {
+                      destinationAddresses = let
+                        colleiContainers = shortPathToContainers self.nixosConfigurations.collei.config;
+                      in
+                        with colleiContainers.porti;
+                          [
+                            c8ac5cd5-7563-4e68-9dce-68bb11224eab
+                          ]
+                          |> map getULA;
+
+                      allowedTraffic = [
+                        {
+                          protocol = "tcp";
+                          ports = [
+                            443
+                          ];
+                        }
+                      ];
+
+                      sourceAddresses = with target.addresses; [ipv6.ula];
+                    }
                   ];
                 };
               };
