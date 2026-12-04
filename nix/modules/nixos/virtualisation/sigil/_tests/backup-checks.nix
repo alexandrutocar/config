@@ -2,7 +2,7 @@
 # -------------------
 # An evaluation check of persistence's backup submodule. Covers:
 #   - one restic job per container and target its entries copy to, on the
-#     target's own repository, with the target's restic settings merged in
+#     target's own repository, with the target's settings merged in
 #   - entries on a ZFS store are read from the job's snapshot, others live;
 #     excludes and SQLite databases are left out, the databases staged
 #   - the job waits for its snapshot, which stops the entries' units, each
@@ -189,7 +189,7 @@
       backup.remote =
         target "u1"
         // {
-          restic = {
+          settings = {
             pruneOpts = ["--keep-daily 14"];
             extraBackupArgs = ["--limit-upload 1024"];
           };
@@ -304,7 +304,7 @@
       == "sftp:u1@u1.backup.example:/home/backup"
       && (resticOf good mids.plain).repository == "sftp:u2@u2.backup.example:/home/backup";
 
-    "the target's restic settings merge" =
+    "the target's settings merge" =
       (resticOf good mids.zfs).pruneOpts
       == ["--keep-daily 14"]
       && (resticOf good mids.zfs).extraBackupArgs == ["--limit-upload 1024"];

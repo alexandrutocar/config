@@ -75,19 +75,20 @@ in {
             '';
           };
 
-          restic = mkOption {
+          settings = mkOption {
             type = deferredModule;
             default = {};
             example = literalExpression ''
-              { lib, ... }: {
+              {
                 pruneOpts = [ "--keep-hourly 48" "--keep-daily 14" "--keep-weekly 8" "--keep-monthly 24" "--keep-yearly 10" ];
                 extraBackupArgs = [ "--limit-upload 1024" ];
               }
             '';
             description = ''
-              Merged into the target's job,
-              `services.restic.backups.<mid>-<target>`. The submodule's own
-              defaults (initialize, the hourly timer) use `mkDefault`.
+              The job's restic settings, merged into
+              `services.restic.backups.<mid>-<target>`: any option of NixOS's
+              restic module. The submodule's own defaults (initialize, the
+              hourly timer) use `mkDefault`.
             '';
           };
 

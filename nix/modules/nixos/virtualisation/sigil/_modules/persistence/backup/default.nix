@@ -133,7 +133,7 @@
         inherit account container credentials datasets job name reach serviceName snapshot staging transport units;
 
         restic = {
-          imports = [account.restic];
+          imports = [account.settings];
 
           inherit (reach) repository extraOptions;
 

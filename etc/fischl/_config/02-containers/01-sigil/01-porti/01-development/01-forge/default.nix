@@ -67,7 +67,7 @@ in {
                       };
                     };
 
-                    restic = {
+                    settings = {
                       pruneOpts = [
                         "--keep-hourly 48"
                         "--keep-daily 14"
