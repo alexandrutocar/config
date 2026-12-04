@@ -132,7 +132,9 @@
       in {
         inherit account container credentials datasets job name reach serviceName snapshot staging transport units;
 
-        restic = {
+        # A function: an attribute set given to a submodule option is
+        # config only, and its `imports` would be taken for an option.
+        restic = _: {
           imports = [account.settings];
 
           inherit (reach) repository extraOptions;
@@ -217,9 +219,9 @@ in {
       services.sigil.containerModules = [./container.nix];
     }
 
-    # Not under mkIf: a job's unit and restic settings take the backup's
-    # and the container's own modules in `imports`, which a definition
-    # wrapped in mkIf would turn into an option of that name.
+    # A job's restic settings and unit take the target's own modules in
+    # `imports`. A submodule option reads an attribute set given to it as
+    # config only, so both are given as functions, which are full modules.
     {
       services.restic.backups = optionalAttrs cfg.enable (
         jobs
@@ -230,7 +232,7 @@ in {
       systemd.services = optionalAttrs cfg.enable (
         (jobs
           |> map (job:
-            nameValuePair job.serviceName {
+            nameValuePair job.serviceName (_: {
               imports = [job.account.service];
 
               requires = optional (job.datasets != []) "sigil-backup-snapshot-${job.job}.service";
@@ -242,7 +244,7 @@ in {
                 CPUSchedulingPolicy = mkDefault "idle";
                 IOSchedulingClass = mkDefault "idle";
               };
-            })
+            }))
           |> listToAttrs)
         # A snapshot of the job's datasets, taken with its entries' units
         # stopped, and destroyed once the job no longer needs it. On a store
