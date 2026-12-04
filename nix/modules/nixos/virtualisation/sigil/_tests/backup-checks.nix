@@ -12,6 +12,8 @@
 #     gets its own job, repository, environment and credentials, and no host
 #     key
 #   - an entry without copy warns, one with `copy = []` does not
+#   - a job whose unit does not provide a credential it reads warns, naming
+#     it; one that provides them all does not
 #   - a container without copies gets no job
 #   - a copy to an undeclared target, a target with no or two transports and
 #     a path that is not relative fail the build, naming the container and
@@ -75,7 +77,7 @@
       }: {
         repository = "fixture:${settings.url}/${settings.bucket}";
         environment.FIXTURE_KEY_FILE = "${credentials}/fixture";
-        credentials.fixture = "not a credential";
+        credentials = ["fixture"];
       };
     };
   };
@@ -131,20 +133,21 @@
     services.sigil.settings.containers.${group}.${mid} = {inherit persistence;};
   };
 
-  target = user: {
-    password = "not a credential";
-
+  # An SFTP target whose unit provides the given credentials, set by hand
+  # as on the hosts; plain SetCredential stands in for encrypted ones.
+  targetWith = credentials: user: {
     transport.sftp = {
       host = "${user}.backup.example";
       port = 23;
       hostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExampleExample";
       inherit user;
       path = "/home/backup";
-      key = "not a credential";
     };
 
-    restic.pruneOpts = ["--keep-daily 14"];
+    service.serviceConfig.SetCredential = map (name: "${name}:not a credential") (credentials user);
   };
+
+  target = targetWith (user: ["password" "${user}@${user}.backup.example"]);
 
   good = host [
     (containerOf mids.zfs {
@@ -186,7 +189,10 @@
       backup.remote =
         target "u1"
         // {
-          restic.extraBackupArgs = ["--limit-upload 1024"];
+          restic = {
+            pruneOpts = ["--keep-daily 14"];
+            extraBackupArgs = ["--limit-upload 1024"];
+          };
         };
     })
 
@@ -201,10 +207,11 @@
       ];
 
       backup = {
-        remote = target "u2";
+        # Without its SSH key.
+        remote = targetWith (_: ["password"]) "u2";
 
         depot = {
-          password = "not a credential";
+          service.serviceConfig.SetCredential = ["password:not a credential" "fixture:not a credential"];
           transport.fixture = {
             url = "https://depot.example";
             bucket = "files";
@@ -244,9 +251,7 @@
       ];
 
       backup = {
-        attic = {
-          password = "not a credential";
-        };
+        attic = {};
 
         both =
           target "u1"
@@ -348,6 +353,13 @@
 
     "a transport without host keys adds none" =
       !(good.programs.ssh.knownHosts ? "sigil-backup-${depotJob}");
+
+    "a job whose unit lacks a credential warns, naming it" =
+      warns "persistence.backup.remote: its job reads the credentials password, u2@u2.backup.example, but its unit provides no u2@u2.backup.example";
+
+    "a job whose unit provides its credentials does not warn" =
+      !(any (warning: hasInfix mids.zfs warning && hasInfix "provides no" warning) good.warnings)
+      && !(warns "persistence.backup.depot: its job reads");
 
     "an entry without copy warns" =
       warns ''persistence.stores.state."/var/lib/undecided" has no copy'';

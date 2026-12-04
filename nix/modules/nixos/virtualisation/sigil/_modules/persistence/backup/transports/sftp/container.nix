@@ -37,21 +37,17 @@ in {
                 user = mkOption {
                   type = str;
                   example = "u542221-sub3";
-                  description = "The container's account on the server.";
+                  description = ''
+                    The container's account on the server. Its SSH key is read
+                    from the credential `<user>@<host>`, which the target's
+                    `service` provides.
+                  '';
                 };
 
                 path = mkOption {
                   type = str;
                   example = "/home/backup";
                   description = "The repository on the account.";
-                };
-
-                key = mkOption {
-                  type = str;
-                  description = ''
-                    The account's SSH private key, encrypted for the host under
-                    the name `<user>@<host>`, the base64 lines only.
-                  '';
                 };
               };
             });

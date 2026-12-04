@@ -13,7 +13,7 @@ _: {
     }: let
       inherit (settings) host path port user;
 
-      # The key's credential name, as it was encrypted.
+      # The SSH key's credential name.
       key = "${user}@${host}";
     in {
       repository = "sftp:${user}@${host}:${path}";
@@ -22,7 +22,8 @@ _: {
         "sftp.command='ssh ${user}@${host} -p ${toString port} -o IdentitiesOnly=yes -i ${credentials}/${key} -s sftp'"
       ];
 
-      credentials.${key} = settings.key;
+      # Provided by the target's `service`, encrypted under this name.
+      credentials = [key];
 
       knownHosts = {
         hostNames = ["[${host}]:${toString port}"];

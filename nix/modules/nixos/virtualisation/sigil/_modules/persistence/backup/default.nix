@@ -11,13 +11,13 @@
   ...
 }: let
   inherit (lib.attrsets) attrNames listToAttrs nameValuePair optionalAttrs;
-  inherit (lib.extra.cs.systemd) credentialsDirectory mkSetCredentialEncrypted;
+  inherit (lib.extra.cs.systemd) credentialsDirectory;
   inherit (lib.extra.sigil) containerList;
   inherit (lib.lists) all concatMap elem filter head length optional unique;
   inherit (lib.meta) getExe;
   inherit (lib.modules) mkDefault mkIf mkMerge;
   inherit (lib.options) mkOption;
-  inherit (lib.strings) concatMapStringsSep concatStringsSep escapeShellArgs hasPrefix optionalString splitString;
+  inherit (lib.strings) concatMapStringsSep concatStringsSep escapeShellArgs hasInfix hasPrefix optionalString splitString;
   inherit (lib.types) attrsOf functionTo raw submodule;
 
   cfg = config.services.sigil;
@@ -74,13 +74,17 @@
           {
             extraOptions = [];
             environment = {};
-            credentials = {};
+            credentials = [];
             knownHosts = null;
           }
           // cfg.backupTransports.${transport}.render {
             settings = account.transport.${transport};
             credentials = credentialsDirectory serviceName;
           };
+
+        # The credentials the job reads, by name. The module sets none: the
+        # target's `service` provides them.
+        credentials = ["password"] ++ reach.credentials;
 
         # Each copy to this target, with its entry.
         copies =
@@ -126,7 +130,7 @@
             })
             copy.specials.sqlite);
       in {
-        inherit account container datasets job name reach serviceName snapshot staging transport units;
+        inherit account container credentials datasets job name reach serviceName snapshot staging transport units;
 
         restic = {
           imports = [account.restic];
@@ -188,8 +192,8 @@ in {
             - `repository`: restic's repository string
             - `extraOptions`: restic's `-o` options (optional)
             - `environment`: added to the job's unit (optional)
-            - `credentials`: name to encrypted blob, passed to the unit with
-              `SetCredentialEncrypted` and found under `credentials` (optional)
+            - `credentials`: the names of the credentials it reads from
+              `credentials`; the target's `service` provides them (optional)
             - `knownHosts`: `{ hostNames; publicKey; }` for SSH (optional)
           '';
         };
@@ -235,8 +239,6 @@ in {
               inherit (job.reach) environment;
 
               serviceConfig = {
-                SetCredentialEncrypted = mkSetCredentialEncrypted ({inherit (job.account) password;} // job.reach.credentials);
-
                 CPUSchedulingPolicy = mkDefault "idle";
                 IOSchedulingClass = mkDefault "idle";
               };
@@ -331,11 +333,23 @@ in {
 
       # The 3-2-1 rule: an entry nobody decided on gets a warning.
       warnings =
-        containerList config
-        |> concatMap (container:
-          entriesOf container
-          |> filter (entry: entry.copy or null == null)
-          |> map (entry: ''sigil: ${container.group}/${container.mid} persistence.stores.${entry.store}."${entry.path}" has no copy: it is not kept to the 3-2-1 rule, and its data cannot be guaranteed. Name its targets in copy, or set copy = [] if it needs none.''));
+        (containerList config
+          |> concatMap (container:
+            entriesOf container
+            |> filter (entry: entry.copy or null == null)
+            |> map (entry: ''sigil: ${container.group}/${container.mid} persistence.stores.${entry.store}."${entry.path}" has no copy: it is not kept to the 3-2-1 rule, and its data cannot be guaranteed. Name its targets in copy, or set copy = [] if it needs none.'')))
+        # A job whose unit does not provide a credential it reads would fail
+        # at its first run. Credentials are set by hand, in the target's
+        # `service`, so this only warns.
+        ++ (jobs
+          |> concatMap (job: let
+            provided =
+              ["SetCredential" "SetCredentialEncrypted" "LoadCredential" "LoadCredentialEncrypted"]
+              |> map (setting: toString (config.systemd.services.${job.serviceName}.serviceConfig.${setting} or ""))
+              |> concatStringsSep "\n";
+            missing = filter (name: !(hasInfix "${name}:" provided)) job.credentials;
+          in
+            optional (missing != []) ''sigil: ${job.container.group}/${job.container.mid} persistence.backup.${job.name}: its job reads the credentials ${concatStringsSep ", " job.credentials}, but its unit provides no ${concatStringsSep ", " missing}. Set them in persistence.backup.${job.name}.service.serviceConfig, with mkSetCredentialEncrypted.''));
 
       # Host keys from the transports, one entry per job.
       programs.ssh.knownHosts =

@@ -75,15 +75,6 @@ in {
             '';
           };
 
-          password = mkOption {
-            type = str;
-            description = ''
-              The restic repository's password, encrypted for the host:
-              `systemd-creds encrypt --pretty --name=password - -`, the base64
-              lines only.
-            '';
-          };
-
           restic = mkOption {
             type = deferredModule;
             default = {};
@@ -103,10 +94,24 @@ in {
           service = mkOption {
             type = deferredModule;
             default = {};
+            example = literalExpression ''
+              {
+                serviceConfig.SetCredentialEncrypted = mkSetCredentialEncrypted {
+                  password = '''…''';
+                  "u542221-sub3@u542221-sub3.your-storagebox.de" = '''…''';
+                };
+              }
+            '';
             description = ''
               Merged into the job's unit,
               `systemd.services.restic-backups-<mid>-<target>`. Idle CPU and I/O
               scheduling are set with `mkDefault`.
+
+              The job's credentials are set here, by hand, encrypted for the
+              host: `password`, the repository's, and those its transport
+              reads, such as the SFTP key under `<user>@<host>`. The module
+              sets none, and warns about any the job reads but the unit does
+              not provide.
             '';
           };
         };
