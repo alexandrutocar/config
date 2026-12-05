@@ -1,11 +1,12 @@
 {
   config,
+  self,
   lib,
   ...
 }: let
   inherit (lib.alias) radii;
   inherit (lib.extra.files.list) recursive;
-  inherit (lib.extra.sigil) getULA shortPathToContainers;
+  inherit (lib.extra.sigil) getConfig getULA shortPathToContainers;
 in let
   containers = shortPathToContainers config;
 
@@ -106,7 +107,6 @@ in {
                         in
                           allowedContainers ++ allowedHosts;
                       }
-
                       {
                         inherit destinationAddresses;
 
@@ -134,6 +134,24 @@ in {
                           allowedContainers ++ allowedHosts;
                       }
                     ];
+                  outgoing = let
+                    fischlContainers = shortPathToContainers self.nixosConfigurations.fischl.config;
+                  in [
+                    (let
+                      music = fischlContainers.porti.d48613b3-adb4-41a6-9433-129b925a5a6b; # sharing/music
+                    in {
+                      destinationAddresses = [(music |> getULA)];
+
+                      allowedTraffic = [
+                        {
+                          protocol = "tcp";
+                          ports = [(getConfig music).services.navidrome.settings.Port];
+                        }
+                      ];
+
+                      sourceAddresses = [(target |> getULA)];
+                    })
+                  ];
                 };
               };
             };
