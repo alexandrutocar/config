@@ -15,15 +15,15 @@ in {
           SetCredentialEncrypted = mkSetCredentialEncrypted {
             # (umask 077; dir=$(mktemp -d -p "${XDG_RUNTIME_DIR:-/dev/shm}"); trap 'rm -rf "$dir"' EXIT; ssh-keygen -q -t ed25519 -N '' -C 'alex@beidou' -f "$dir/key" && systemd-creds encrypt --with-key=host --name=id_ed25519 "$dir/key" - && cat "$dir/key.pub" >&2)
             id_ed25519 = ''
-              Whxqht+dQJax1aZeCGLxmiAAAAABAAAADAAAABAAAAAsfhvQILUr1yfrqB4AAAAAZolLsPmB8kwjVjs
-              0CiM4u/vJSJehlP90jOmT2CQq+h7UQ5by9XCj6UCH/3hIyZRhQuvWlTHzgciJTjfUSCJEKztmIwR8V/
-              kwbivAPlCPdmGEThxyA+b++MBYtFKMaLJXOqEuVqQxTTex3QU3W2B+0qd20v4+tManzBchk5PEaE2wF
-              +Ik2LvjZkGh3/jL8P3rJyjYFXemYY5SLlT5bpUn7pEat5NO9qnlExjijcFzK8OsHLslx5gKCbPE79I1
-              JwuwJzeA8j74ZO/ryOwKuaFyxjKJLfgAL5mCc3sZcQ8A3VesBtZViExcHzvj9DZHFxTrb/pTdqwsG4+
-              v1RID/JJyVriHYTeC7I6PE6znSYHZntCkgsuhsV3pI98oCO8Qnv4V8xcp2jh73PvpJnMsRSAfJKEduC
-              UZWIrz+0QgClufulGgH5soyCv20uRu57HWAnTuarVqji61TsYrIHsyUcQtHBF0X9E0dGjpKtKTkHZPa
-              RH2gmut7sOqfl7KMvYBrM1PB5Y7TqxDRfwAnL2+FP8w2lie+lKpAqrPNpHiO0Zi+bGi4E7aUdwire4n
-              nry1jhFKbs61AC2xA4229PmKEBQL
+              Whxqht+dQJax1aZeCGLxmiAAAAABAAAADAAAABAAAAB/mEJM9pCRiR1Xf6sAAAAAdQgA3ppWbBvTPC7
+              3ISfD+wnZ44XPCw6JL9smqZrWJqyCv5oVU6Wl0qR7mHE8GEx84djSW6O6HYafrQaxT05eHV0/DcaAfL
+              Pjzm/1D+Xggjlin6I71zd7DnhclG7z4hW28yLJGmkAZBH3xb1Xy4JJsdCyC81pIXobk+Fb4NBMvcKct
+              WtZYM3ZYghzFQojSihQ/5DXi5CRBYBZ8i7+bFoVbLy8KaNIAgi4ee+FT5h45/vjV/R6mvcqijYvjrrG
+              pZjZA4R6FA+ef1RuQpci76NKIv746I4jZUvvPsEOs8d9v737sn7/4GIKFaOXuYw9rS2NLYyutyIGxDM
+              3QNkoSrevy1kFWSwJbkEV14rAloUuITeuNItjcLltBPbF9sF5LiD38uCgCxn+QePVIyGZK2jofmqxZx
+              GI++Zy26cOHBlk21QKKUwcRK0XxWiOobSblLB3iiJM0tiA/NK+y3+35vY2dtNiB7e4Zr0a/96Ywt3+p
+              khvQZ704fcJnSqjXF2h1iiXUPjYMlgMv5DAIF40mvshh4ignqpg677jHhcwotJDl3t0eM9DczeWQRhx
+              Ntkh7+E837NdXESMQE7tY0vpbwGu
             '';
           };
         };
