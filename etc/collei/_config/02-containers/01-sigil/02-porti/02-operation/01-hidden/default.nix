@@ -1,7 +1,16 @@
-{lib, ...}: let
+{
+  config,
+  lib,
+  ...
+}: let
   inherit (lib.extra.files.list) recursive;
+  inherit (lib.extra.sigil) shortPathToContainers toInternet;
   inherit (lib.modules) mkAfter;
 in let
+  containers = shortPathToContainers config;
+
+  target = containers.porti.${mid};
+
   mid = "d3453405-e81e-4fea-a790-fb11a6081c4a";
 in {
   services = {
@@ -10,6 +19,12 @@ in {
         containers = {
           porti = {
             ${mid} = {
+              addresses = {
+                ipv4 = {
+                  enable = true;
+                };
+              };
+
               modules = recursive ./_config;
 
               nspawn = {
@@ -23,6 +38,31 @@ in {
                 flags = mkAfter [
                   "--load-credential=credential.secret:%d/credential.secret"
                 ];
+              };
+
+              rules = {
+                networkTraffic = {
+                  outgoing = [
+                    (toInternet ["ipv4" "ipv6"] {
+                      allowedTraffic = [
+                        {
+                          protocol = "tcp";
+                          # ────────────────────────────────────────────────────────────────────────
+                          # NOTE: Ports are picked by relay operators.
+                          # ────────────────────────────────────────────────────────────────────────
+                          ports = [
+                            {
+                              from = 1;
+                              to = 65535;
+                            }
+                          ];
+                        }
+                      ];
+
+                      sourceAddresses = with target.addresses; [ipv4.address ipv6.gua];
+                    })
+                  ];
+                };
               };
             };
           };

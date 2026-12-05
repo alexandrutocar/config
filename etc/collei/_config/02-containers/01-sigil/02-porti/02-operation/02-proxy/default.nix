@@ -4,8 +4,9 @@
   lib,
   ...
 }: let
+  inherit (lib.alias) resolvers;
   inherit (lib.extra.files.list) recursive;
-  inherit (lib.extra.sigil) getGUA getULA shortPathToContainers;
+  inherit (lib.extra.sigil) getULA shortPathToContainers toInternet;
   inherit (lib.modules) mkAfter;
 in let
   fischlContainers = shortPathToContainers self.nixosConfigurations.fischl.config;
@@ -23,6 +24,10 @@ in {
           porti = {
             ${mid} = {
               addresses = {
+                ipv4 = {
+                  enable = true;
+                };
+
                 ipv6 = {
                   extra = {
                     gua = {
@@ -48,15 +53,42 @@ in {
               };
 
               rules = {
+                publishedPorts = let
+                  http = [
+                    {
+                      protocol = "tcp";
+                      port = 80;
+                    }
+                  ];
+                  quic = [
+                    {
+                      protocol = "tcp";
+                      port = 443;
+                    }
+                    {
+                      protocol = "udp";
+                      port = 443;
+                    }
+                  ];
+                  ssh = [
+                    {
+                      protocol = "tcp";
+                      port = 22;
+                    }
+                  ];
+                in
+                  http ++ quic ++ ssh;
+
                 networkTraffic = {
                   incoming = let
-                    sourceAddresses = ["::/0"];
+                    sourceAddresses = ["::/0" "0.0.0.0/0"];
                   in [
                     {
                       inherit sourceAddresses;
 
-                      destinationAddresses = [
-                        (target |> getGUA)
+                      destinationAddresses = with target.addresses; [
+                        ipv4.address
+                        ipv6.gua
                       ];
 
                       allowedTraffic = [
@@ -73,7 +105,10 @@ in {
                     {
                       inherit sourceAddresses;
 
-                      destinationAddresses = [target.addresses.ipv6.extra.gua.forge];
+                      destinationAddresses = with target.addresses; [
+                        ipv4.address
+                        ipv6.extra.gua.forge
+                      ];
 
                       allowedTraffic = [
                         {
@@ -102,13 +137,80 @@ in {
 
                       sourceAddresses = let
                         allowedContainers =
-                          (with fischlContainers; [
-                            porti.ea3680ca-4e51-4e86-b467-7f85d573834e
+                          (with fischlContainers.porti; [
+                            ea3680ca-4e51-4e86-b467-7f85d573834e
                           ])
                           |> map getULA;
                       in
                         allowedContainers;
                     }
+                  ];
+                  outgoing = [
+                    {
+                      destinationAddresses =
+                        (with fischlContainers.porti; [
+                          c4a54e9b-fab6-4f57-ad12-3cfc34c950ab
+                          d48613b3-adb4-41a6-9433-129b925a5a6b
+                        ])
+                        |> map getULA;
+
+                      allowedTraffic = [
+                        {
+                          protocol = "tcp";
+                          ports = [8080];
+                        }
+                      ];
+
+                      sourceAddresses = [(target |> getULA)];
+                    }
+                    {
+                      destinationAddresses =
+                        (with fischlContainers.porti; [
+                          ea3680ca-4e51-4e86-b467-7f85d573834e
+                        ])
+                        |> map getULA;
+
+                      allowedTraffic = [
+                        {
+                          protocol = "tcp";
+                          ports = [22 8080];
+                        }
+                      ];
+
+                      sourceAddresses = [(target |> getULA)];
+                    }
+                    {
+                      destinationAddresses = with resolvers.cloudflare.standard; ipv4 ++ ipv6;
+
+                      allowedTraffic = [
+                        {
+                          protocol = "udp";
+                          ports = [53];
+                        }
+                        {
+                          protocol = "tcp";
+                          ports = [53];
+                        }
+                      ];
+
+                      sourceAddresses = with target.addresses; [
+                        ipv4.address
+                        ipv6.gua
+                      ];
+                    }
+                    (toInternet ["ipv4" "ipv6"] {
+                      allowedTraffic = [
+                        {
+                          protocol = "tcp";
+                          ports = [443];
+                        }
+                      ];
+
+                      sourceAddresses = with target.addresses; [
+                        ipv4.address
+                        ipv6.gua
+                      ];
+                    })
                   ];
                 };
               };

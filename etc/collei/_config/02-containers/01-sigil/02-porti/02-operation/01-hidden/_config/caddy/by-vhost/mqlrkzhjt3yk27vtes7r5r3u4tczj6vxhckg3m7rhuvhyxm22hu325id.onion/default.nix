@@ -15,9 +15,7 @@ in {
 
     virtualHosts = {
       ${serverOrigin} = {
-        listenAddresses = [
-          (ip.wellKnown.ipv6.loopback |> ip.toCompressed)
-        ];
+        listenAddresses = ip.wellKnown.loopback |> map ip.toCompressed;
 
         # ────────────────────────────────────────────────────────────────────────
         # NOTE: No logging!

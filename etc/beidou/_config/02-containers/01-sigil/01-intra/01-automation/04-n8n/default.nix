@@ -4,7 +4,7 @@
   ...
 }: let
   inherit (lib.extra.files.list) recursive;
-  inherit (lib.extra.sigil) getConfig getULA shortPathToContainers;
+  inherit (lib.extra.sigil) getConfig getULA shortPathToContainers toInternet;
   inherit (lib.modules) mkAfter;
   inherit (lib.strings) toInt;
 in let
@@ -22,6 +22,12 @@ in {
         containers = {
           intra = {
             ${mid} = {
+              addresses = {
+                ipv4 = {
+                  enable = true;
+                };
+              };
+
               modules = recursive ./_config;
 
               nspawn = {
@@ -55,6 +61,21 @@ in {
 
                       sourceAddresses = [(containers.intra.e079b57e-4727-4408-8c33-39abaae975d9 |> getULA)];
                     }
+                  ];
+                  outgoing = [
+                    (toInternet ["ipv4" "ipv6"] {
+                      allowedTraffic = [
+                        {
+                          protocol = "tcp";
+                          ports = [443];
+                        }
+                      ];
+
+                      sourceAddresses = with target.addresses; [
+                        ipv4.address
+                        ipv6.gua
+                      ];
+                    })
                   ];
                 };
               };

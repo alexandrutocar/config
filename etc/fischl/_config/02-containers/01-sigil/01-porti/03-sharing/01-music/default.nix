@@ -5,9 +5,10 @@
   self,
   ...
 }: let
+  inherit (lib.alias) resolvers;
   inherit (lib.extra.cs.systemd) credentialsDirectory mkSetCredentialEncrypted;
   inherit (lib.extra.files.list) recursive;
-  inherit (lib.extra.sigil) getConfig getULA shortPathToContainers;
+  inherit (lib.extra.sigil) getConfig getULA shortPathToContainers toInternet;
   inherit (lib.meta) getExe;
   inherit (lib.modules) mkAfter mkMerge;
 in let
@@ -147,6 +148,12 @@ in {
         containers = {
           porti = {
             ${mid} = {
+              addresses = {
+                ipv4 = {
+                  enable = true;
+                };
+              };
+
               modules = recursive ./_config;
 
               nspawn = {
@@ -188,6 +195,38 @@ in {
                         (colleiContainers.porti.c8ac5cd5-7563-4e68-9dce-68bb11224eab |> getULA)
                       ];
                     }
+                  ];
+                  outgoing = [
+                    {
+                      destinationAddresses = resolvers.cloudflare.block-malware-and-adult-content.ipv4;
+
+                      allowedTraffic = [
+                        {
+                          protocol = "tcp";
+                          ports = [53];
+                        }
+                        {
+                          protocol = "udp";
+                          ports = [53];
+                        }
+                      ];
+
+                      sourceAddresses = [
+                        target.addresses.ipv4.address
+                      ];
+                    }
+                    (toInternet ["ipv4"] {
+                      allowedTraffic = [
+                        {
+                          protocol = "tcp";
+                          ports = [443];
+                        }
+                      ];
+
+                      sourceAddresses = with target.addresses; [
+                        ipv4.address
+                      ];
+                    })
                   ];
                 };
               };

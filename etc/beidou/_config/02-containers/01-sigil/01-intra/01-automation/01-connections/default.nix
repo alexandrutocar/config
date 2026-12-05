@@ -3,8 +3,9 @@
   lib,
   ...
 }: let
+  inherit (lib.extra) ip;
   inherit (lib.extra.files.list) recursive;
-  inherit (lib.extra.sigil) getConfig getULA shortPathToContainers;
+  inherit (lib.extra.sigil) getConfig getGUA getULA shortPathToContainers;
   inherit (lib.modules) mkAfter;
 in let
   targetConfig = getConfig target;
@@ -45,6 +46,26 @@ in {
                       ];
 
                       sourceAddresses = [(containers.intra.e079b57e-4727-4408-8c33-39abaae975d9 |> getULA)];
+                    }
+                  ];
+                  outgoing = [
+                    {
+                      destinationAddresses = let
+                        AS680 = {
+                          DE-UNIVERSITAET-BONN-20130319 = ip.network.fromCIDR 6 "2a00:5ba0::/29";
+                        };
+                      in [
+                        AS680.DE-UNIVERSITAET-BONN-20130319
+                      ];
+
+                      allowedTraffic = [
+                        {
+                          protocol = "tcp";
+                          ports = [22];
+                        }
+                      ];
+
+                      sourceAddresses = [(target |> getGUA)];
                     }
                   ];
                 };

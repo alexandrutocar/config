@@ -7,7 +7,7 @@
   ...
 }: let
   inherit (lib.extra) ip url;
-  inherit (lib.extra.sigil) getGUA getULA shortPathToContainers;
+  inherit (lib.extra.sigil) getULA shortPathToContainers;
 in let
   fischlContainers = shortPathToContainers self.nixosConfigurations.fischl.config;
 in let
@@ -39,9 +39,12 @@ in {
 
       virtualHosts = {
         ${serverOrigin} = {
-          listenAddresses = [
-            (sigil.self |> getGUA |> ip.toCompressed)
-          ];
+          listenAddresses =
+            (with sigil.self.addresses; [
+              ipv4.address
+              ipv6.gua
+            ])
+            |> map ip.toCompressed;
 
           logFormat = ''
             output file ${config.services.caddy.logDir}/${serverDomain}.access.log

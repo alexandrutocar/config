@@ -1,7 +1,16 @@
-{lib, ...}: let
+{
+  config,
+  lib,
+  ...
+}: let
   inherit (lib.extra.files.list) recursive;
+  inherit (lib.extra.sigil) shortPathToContainers toInternet;
   inherit (lib.modules) mkAfter;
 in let
+  containers = shortPathToContainers config;
+
+  target = containers.intra.${mid};
+
   mid = "fe616e36-c9d0-4ba9-8938-436e75ef0dc0";
 in {
   services = {
@@ -10,6 +19,12 @@ in {
         containers = {
           intra = {
             ${mid} = {
+              addresses = {
+                ipv4 = {
+                  enable = true;
+                };
+              };
+
               modules = recursive ./_config;
 
               nspawn = {
@@ -26,6 +41,26 @@ in {
                 flags = mkAfter [
                   "--load-credential=credential.secret:%d/credential.secret"
                 ];
+              };
+
+              rules = {
+                networkTraffic = {
+                  outgoing = [
+                    (toInternet ["ipv4" "ipv6"] {
+                      allowedTraffic = [
+                        {
+                          protocol = "tcp";
+                          ports = [443];
+                        }
+                      ];
+
+                      sourceAddresses = with target.addresses; [
+                        ipv4.address
+                        ipv6.gua
+                      ];
+                    })
+                  ];
+                };
               };
             };
           };

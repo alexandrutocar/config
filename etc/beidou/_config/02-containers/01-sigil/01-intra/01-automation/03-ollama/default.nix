@@ -3,8 +3,9 @@
   lib,
   ...
 }: let
+  inherit (lib.alias) resolvers;
   inherit (lib.extra.files.list) recursive;
-  inherit (lib.extra.sigil) getConfig getULA shortPathToContainers;
+  inherit (lib.extra.sigil) getConfig getULA shortPathToContainers toInternet;
   inherit (lib.modules) mkAfter;
 in let
   targetConfig = getConfig target;
@@ -21,6 +22,12 @@ in {
         containers = {
           intra = {
             ${mid} = {
+              addresses = {
+                ipv4 = {
+                  enable = true;
+                };
+              };
+
               modules = recursive ./_config;
 
               nspawn = {
@@ -60,6 +67,32 @@ in {
 
                       sourceAddresses = [(containers.intra.e079b57e-4727-4408-8c33-39abaae975d9 |> getULA)];
                     }
+                  ];
+                  outgoing = [
+                    {
+                      destinationAddresses = resolvers.cloudflare.block-malware-and-adult-content.ipv4;
+                      allowedTraffic = [
+                        {
+                          protocol = "udp";
+                          ports = [53];
+                        }
+                        {
+                          protocol = "tcp";
+                          ports = [53];
+                        }
+                      ];
+                      sourceAddresses = [target.addresses.ipv4.address];
+                    }
+                    (toInternet ["ipv4" "ipv6"] {
+                      allowedTraffic = [
+                        {
+                          protocol = "tcp";
+                          ports = [443];
+                        }
+                      ];
+
+                      sourceAddresses = with target.addresses; [ipv4.address ipv6.gua];
+                    })
                   ];
                 };
               };

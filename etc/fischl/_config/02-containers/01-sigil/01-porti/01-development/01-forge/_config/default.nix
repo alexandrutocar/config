@@ -15,7 +15,7 @@ in {
   networking.resolvconf.enable = false;
 
   environment.etc."resolv.conf".text = let
-    content = resolvers.cloudflare.block-malware-and-adult-content.ipv6 |> mapPipeline [ip.toCompressed (a: "nameserver ${a}")] |> concatLines;
+    content = resolvers.cloudflare.block-malware-and-adult-content.ipv4 |> mapPipeline [ip.toCompressed (a: "nameserver ${a}")] |> concatLines;
   in
     mkForce content;
 

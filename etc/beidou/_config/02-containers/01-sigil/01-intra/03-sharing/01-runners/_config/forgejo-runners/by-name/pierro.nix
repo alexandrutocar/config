@@ -4,8 +4,6 @@
   lib,
   ...
 }: let
-  inherit (lib.alias) radii;
-  inherit (lib.extra) url;
   inherit (lib.extra.cs.systemd) credentialsDirectory mkSetCredentialEncrypted;
 in {
   services.forgejo-runner.instances = {
@@ -23,8 +21,6 @@ in {
             "host:host"
           ];
           envs = {
-            HTTPS_PROXY = url.mkOrigin "http" radii.site.beidou.hostAddress 8888;
-            NO_PROXY = "forge.ueuie.earth,workflows.intra.net.internal";
             NIX_CONFIG = "experimental-features = ca-derivations flakes nix-command parse-toml-timestamps pipe-operators";
           };
         };
