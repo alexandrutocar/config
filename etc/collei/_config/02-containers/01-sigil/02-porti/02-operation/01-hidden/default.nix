@@ -22,7 +22,7 @@ in {
                 stores = {
                   state = [
                     {
-                      path = "/var/lib/tor/onion/notes";
+                      path = "/var/lib/tor";
                       type = "directory";
                     }
                   ];
