@@ -254,6 +254,16 @@ in {
           |> map (job: let
             snapshots = map (dataset: "${dataset}@${job.snapshot}") job.datasets;
             inherit (job) units;
+
+            # `zfs destroy` takes one snapshot at a time; one that is gone
+            # already is skipped.
+            destroy = ''
+              for snapshot in ${escapeShellArgs snapshots}; do
+                if zfs list -H -o name "$snapshot" >/dev/null 2>&1; then
+                  zfs destroy "$snapshot"
+                fi
+              done
+            '';
           in
             nameValuePair "sigil-backup-snapshot-${job.job}" {
               description = "ZFS snapshot for the backup ${job.job}";
@@ -269,11 +279,7 @@ in {
 
               script = ''
                 # A snapshot left by an interrupted run.
-                for snapshot in ${escapeShellArgs snapshots}; do
-                  if zfs list -H -o name "$snapshot" >/dev/null 2>&1; then
-                    zfs destroy "$snapshot"
-                  fi
-                done
+                ${destroy}
 
                 ${optionalString (units != []) ''
                   start_units() {
@@ -288,9 +294,7 @@ in {
                 zfs snapshot ${escapeShellArgs snapshots}
               '';
 
-              preStop = ''
-                zfs destroy ${escapeShellArgs snapshots}
-              '';
+              preStop = destroy;
             })
           |> listToAttrs)
       );

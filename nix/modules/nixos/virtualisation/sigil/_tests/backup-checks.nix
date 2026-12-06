@@ -6,7 +6,8 @@
 #   - entries on a ZFS store are read from the job's snapshot, others live;
 #     excludes and SQLite databases are left out, the databases staged
 #   - the job waits for its snapshot, which stops the entries' units, each
-#     once; a job without ZFS stores gets no snapshot
+#     once, snapshots all its datasets at once and destroys them one by one;
+#     a job without ZFS stores gets no snapshot
 #   - the target's host key is known
 #   - a second transport plugs in: a fixture registered by this check alone
 #     gets its own job, repository, environment and credentials, and no host
@@ -109,6 +110,10 @@
                     root = "/state";
                     zfsDataset = "pool/state";
                   };
+                  db = {
+                    root = "/state/db";
+                    zfsDataset = "pool/state/db";
+                  };
                   blobs.root = "/blobs";
                 };
 
@@ -168,6 +173,14 @@
           {
             path = "/var/lib/undecided";
             type = "directory";
+          }
+        ];
+
+        db = [
+          {
+            path = "/var/lib/app/db";
+            type = "directory";
+            copy = [{target = "remote";}];
           }
         ];
 
@@ -313,6 +326,7 @@
       (resticOf good mids.zfs).paths
       == [
         (snapshotPath mids.zfs "/var/lib/app")
+        "/state/db/.zfs/snapshot/sigil-${job mids.zfs}/var/lib/machines/${mids.zfs}/var/lib/app/db"
         "/blobs/var/lib/machines/${mids.zfs}/var/lib/app/media"
         "/var/lib/sigil-backups/${job mids.zfs}"
       ];
@@ -336,7 +350,12 @@
 
     "the snapshot stops the entries' unit once, around it" =
       hasInfix "systemctl --machine=${mids.zfs} stop 'app.service'\n" (snapshotScript mids.zfs)
-      && hasInfix "zfs snapshot 'pool/state@sigil-${job mids.zfs}'" (snapshotScript mids.zfs);
+      && hasInfix "zfs snapshot 'pool/state@sigil-${job mids.zfs}' 'pool/state/db@sigil-${job mids.zfs}'\n" (snapshotScript mids.zfs);
+
+    "the snapshots are destroyed one by one" =
+      hasInfix "for snapshot in 'pool/state@sigil-${job mids.zfs}' 'pool/state/db@sigil-${job mids.zfs}'; do" good.systemd.services.${snapshotUnit mids.zfs}.preStop
+      && hasInfix "zfs destroy \"$snapshot\"" good.systemd.services.${snapshotUnit mids.zfs}.preStop
+      && hasInfix "for snapshot in" (snapshotScript mids.zfs);
 
     "a job without ZFS stores gets no snapshot" =
       !(good.systemd.services ? ${snapshotUnit mids.plain})
