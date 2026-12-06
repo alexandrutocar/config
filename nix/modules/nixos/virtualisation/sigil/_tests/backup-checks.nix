@@ -8,6 +8,8 @@
 #   - the job waits for its snapshot, which stops the entries' units, each
 #     once, snapshots all its datasets at once and destroys them one by one;
 #     a job without ZFS stores gets no snapshot
+#   - the job checks every path it reads last before restic runs, and fails
+#     naming a missing one
 #   - the target's host key is known
 #   - a second transport plugs in: a fixture registered by this check alone
 #     gets its own job, repository, environment and credentials, and no host
@@ -33,7 +35,7 @@
 }: let
   inherit (lib.attrsets) attrNames filterAttrs;
   inherit (lib.lists) any elem filter;
-  inherit (lib.strings) concatMapStringsSep hasInfix hasPrefix;
+  inherit (lib.strings) concatMapStringsSep escapeShellArgs hasInfix hasPrefix hasSuffix;
 
   mids = {
     zfs = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"; # copies from ZFS and plain stores
@@ -356,6 +358,19 @@
       hasInfix "for snapshot in 'pool/state@sigil-${job mids.zfs}' 'pool/state/db@sigil-${job mids.zfs}'; do" good.systemd.services.${snapshotUnit mids.zfs}.preStop
       && hasInfix "zfs destroy \"$snapshot\"" good.systemd.services.${snapshotUnit mids.zfs}.preStop
       && hasInfix "for snapshot in" (snapshotScript mids.zfs);
+
+    "the job fails on a missing path, after staging" =
+      hasSuffix
+      ''
+        for path in ${escapeShellArgs (resticOf good mids.zfs).paths}; do
+          if [ ! -e "$path" ]; then
+            echo "sigil: $path is missing, not backing up" >&2
+            missing=1
+          fi
+        done
+        [ "$missing" = 0 ] || exit 1
+      ''
+      (serviceOf good mids.zfs).preStart;
 
     "a job without ZFS stores gets no snapshot" =
       !(good.systemd.services ? ${snapshotUnit mids.plain})

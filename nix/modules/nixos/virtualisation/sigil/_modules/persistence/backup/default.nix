@@ -2,8 +2,10 @@
 # ------
 # Host part of persistence's backup submodule: one restic job per container
 # and target its entries copy to, ZFS snapshots taken
-# with the entries' units stopped, and the checks and 3-2-1 warnings. How a
-# job reaches its server is left to a transport, `./transports/<name>`.
+# with the entries' units stopped, and the checks and 3-2-1 warnings. A job
+# fails when a path it reads is missing, as restic would skip it and back up
+# less. How a job reaches its server is left to a transport,
+# `./transports/<name>`.
 {
   config,
   pkgs,
@@ -15,7 +17,7 @@
   inherit (lib.extra.sigil) containerList;
   inherit (lib.lists) all concatMap elem filter head length optional unique;
   inherit (lib.meta) getExe;
-  inherit (lib.modules) mkDefault mkIf mkMerge;
+  inherit (lib.modules) mkAfter mkDefault mkIf mkMerge;
   inherit (lib.options) mkOption;
   inherit (lib.strings) concatMapStringsSep concatStringsSep escapeShellArgs hasInfix hasPrefix optionalString splitString;
   inherit (lib.types) attrsOf functionTo raw submodule;
@@ -129,8 +131,13 @@
               staged = "${staging}${entry.path}/${database}";
             })
             copy.specials.sqlite);
+
+        # What restic reads.
+        paths =
+          (copies |> map ({entry, ...}: sourceOf entry) |> unique)
+          ++ optional (databases != []) staging;
       in {
-        inherit account container credentials datasets job name reach serviceName snapshot staging transport units;
+        inherit account container credentials datasets job name paths reach serviceName snapshot staging transport units;
 
         # A function: an attribute set given to a submodule option is
         # config only, and its `imports` would be taken for an option.
@@ -143,9 +150,7 @@
 
           passwordFile = "${credentialsDirectory serviceName}/password";
 
-          paths =
-            (copies |> map ({entry, ...}: sourceOf entry) |> unique)
-            ++ optional (databases != []) staging;
+          inherit paths;
 
           exclude =
             copies
@@ -239,6 +244,19 @@ in {
               after = optional (job.datasets != []) "sigil-backup-snapshot-${job.job}.service";
 
               inherit (job.reach) environment;
+
+              # Restic skips a path it cannot find and succeeds with a smaller
+              # snapshot. Checked last, once the databases are staged.
+              preStart = mkAfter ''
+                missing=0
+                for path in ${escapeShellArgs job.paths}; do
+                  if [ ! -e "$path" ]; then
+                    echo "sigil: $path is missing, not backing up" >&2
+                    missing=1
+                  fi
+                done
+                [ "$missing" = 0 ] || exit 1
+              '';
 
               serviceConfig = {
                 CPUSchedulingPolicy = mkDefault "idle";
