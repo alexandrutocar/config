@@ -3,6 +3,10 @@ _: {
     forgejo = {
       enable = true;
 
+      lfs = {
+        enable = true;
+      };
+
       settings = {
         api = {
           ENABLE_SWAGGER = false;

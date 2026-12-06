@@ -63,7 +63,29 @@ in {
               max_size 16GiB
             }
 
-            reverse_proxy ${upstream}
+            # Proactively block visits without any cookie on heavy pages (https://arthurbrugiere.fr/blog/2026/11/forgejo-against-ai-crawlers-with-caddy/).
+            @heavy_anonymous {
+            	path_regexp ^/[^/]+/[^/]+/(src/commit|src/tag|raw/commit|blame|commits|commit|archive|rss|atom|compare|graph|activity)(/|$)
+            	not header_regexp Cookie (^|;\s*)session=
+            }
+            handle @heavy_anonymous {
+            	header Content-Type "text/html; charset=utf-8"
+            	respond `<!doctype html><title>Login required</title><p>History, blame and archives are only available to logged-in users. <a href="/user/login?redirect_to={http.request.uri.path}">Log in</a> or clone the repository.</p>` 401
+            }
+
+            # Check if user with cookie is logged in on heavy pages (https://arthurbrugiere.fr/blog/2026/11/forgejo-against-ai-crawlers-with-caddy/).
+            @heavy path_regexp ^/[^/]+/[^/]+/(src/commit|src/tag|raw/commit|blame|commits|commit|archive|rss|atom|compare|graph|activity)(/|$)
+            handle @heavy {
+            	forward_auth ${upstream} {
+            		uri /user/settings
+            	}
+              reverse_proxy ${upstream}
+            }
+
+            # Reverse Forgejo normally for the other pages.
+            handle {
+              reverse_proxy ${upstream}
+            }
           '';
         };
       };
