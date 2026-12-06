@@ -27,10 +27,12 @@ in {
                     {
                       path = "/var/lib/n8n";
                       type = "directory";
+                      copy = [];
                     }
                     {
                       path = "/var/lib/n8n.assets";
                       type = "directory";
+                      copy = [];
                     }
                   ];
                 };

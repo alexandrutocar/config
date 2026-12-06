@@ -21,6 +21,18 @@ in {
         containers = {
           intra = {
             ${mid} = {
+              persistence = {
+                stores = {
+                  media = [
+                    {
+                      path = "/var/lib/models";
+                      type = "directory";
+                      copy = [];
+                    }
+                  ];
+                };
+              };
+
               credential = {
                 secret = ./_secret/credential.secret.encrypted;
               };
@@ -36,15 +48,11 @@ in {
               nspawn = {
                 settings = {
                   Files = {
-                    Bind =
-                      [
-                        "/state/var/lib/machines/${mid}/var/lib/models:/var/lib/models:idmap"
-                      ]
-                      ++ [
-                        "/dev/nvidiactl"
-                        "/dev/nvidia0"
-                        "/dev/nvidia-uvm"
-                      ];
+                    Bind = [
+                      "/dev/nvidiactl"
+                      "/dev/nvidia0"
+                      "/dev/nvidia-uvm"
+                    ];
                   };
                 };
               };

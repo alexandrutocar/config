@@ -20,10 +20,11 @@ in {
             ${mid} = {
               persistence = {
                 stores = {
-                  state = [
+                  blobs = [
                     {
                       path = "/var/lib/containers";
                       type = "directory";
+                      copy = [];
                     }
                   ];
                 };

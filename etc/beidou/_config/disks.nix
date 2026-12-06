@@ -69,6 +69,11 @@ _: {
       fsType = "zfs";
       options = ["zfsutil"];
     };
+    "/media" = {
+      device = "data/media";
+      fsType = "zfs";
+      options = ["zfsutil"];
+    };
   };
 
   swapDevices = [

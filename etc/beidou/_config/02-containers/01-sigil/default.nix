@@ -22,6 +22,11 @@ in {
           zfsDataset = "pool/blobs";
         };
 
+        media = {
+          root = "/media";
+          zfsDataset = "data/media";
+        };
+
         state = {
           root = "/state";
           zfsDataset = "pool/state";
