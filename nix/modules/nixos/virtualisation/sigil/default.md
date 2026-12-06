@@ -118,12 +118,11 @@ in {
         containers = {
           intra = {
             ${mid} = {
-              modules = recursive ./_config;
-              nspawn = {
-                flags = mkAfter [
-                  "--load-credential=credential.secret:%d/credential.secret"
-                ];
+              credential = {
+                secret = ./_secret/credential.secret.encrypted;
               };
+              
+              modules = recursive ./_config;
             };
           };
         };
@@ -143,15 +142,6 @@ in {
           };
         };
       };
-    };
-  };
-
-  systemd.services."systemd-nspawn@${mid}" = {
-    serviceConfig = {
-      LoadCredentialEncrypted = [
-        # { xxd -r -p <<< "$(systemd-id128 show "e079b57e472744088c3339abaae975d9" --app-specific=d3acecba-0dad-4cdf-b8c9-381528936c58 --value)"; head -c 4096 /dev/urandom; } | systemd-creds encrypt --name=credential.secret --with-key=host+tpm2 - -
-        "credential.secret:${./_secret/credential.secret.encrypted}"
-      ];
     };
   };
 }

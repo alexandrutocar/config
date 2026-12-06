@@ -9,6 +9,24 @@ in {
     enable = true;
 
     settings = {
+      systemd = {
+        credential.secret = {
+          withKey = "host+tpm2";
+        };
+      };
+
+      storage = {
+        blobs = {
+          root = "/blobs";
+          zfsDataset = "pool/blobs";
+        };
+
+        state = {
+          root = "/state";
+          zfsDataset = "pool/state";
+        };
+      };
+
       network = {
         inherit (radii.site.${hostName}) hostAddress;
 

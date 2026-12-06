@@ -1,12 +1,12 @@
 {
   config,
+  self,
   lib,
   ...
 }: let
   inherit (lib.alias) radii;
   inherit (lib.extra.files.list) recursive;
-  inherit (lib.extra.sigil) getULA shortPathToContainers;
-  inherit (lib.modules) mkAfter;
+  inherit (lib.extra.sigil) getConfig getULA shortPathToContainers;
 in let
   containers = shortPathToContainers config;
 
@@ -20,13 +20,11 @@ in {
         containers = {
           intra = {
             ${mid} = {
-              modules = recursive ./_config;
-
-              nspawn = {
-                flags = mkAfter [
-                  "--load-credential=credential.secret:%d/credential.secret"
-                ];
+              credential = {
+                secret = ./_secret/credential.secret.encrypted;
               };
+
+              modules = recursive ./_config;
 
               rules = {
                 networkTraffic = {
@@ -109,7 +107,6 @@ in {
                         in
                           allowedContainers ++ allowedHosts;
                       }
-
                       {
                         inherit destinationAddresses;
 
@@ -137,21 +134,30 @@ in {
                           allowedContainers ++ allowedHosts;
                       }
                     ];
+                  outgoing = let
+                    fischlContainers = shortPathToContainers self.nixosConfigurations.fischl.config;
+                  in [
+                    (let
+                      music = fischlContainers.porti.d48613b3-adb4-41a6-9433-129b925a5a6b; # sharing/music
+                    in {
+                      destinationAddresses = [(music |> getULA)];
+
+                      allowedTraffic = [
+                        {
+                          protocol = "tcp";
+                          ports = [(getConfig music).services.navidrome.settings.Port];
+                        }
+                      ];
+
+                      sourceAddresses = [(target |> getULA)];
+                    })
+                  ];
                 };
               };
             };
           };
         };
       };
-    };
-  };
-
-  systemd.services."systemd-nspawn@${mid}" = {
-    serviceConfig = {
-      LoadCredentialEncrypted = [
-        # { xxd -r -p <<< "$(systemd-id128 show "e079b57e472744088c3339abaae975d9" --app-specific=d3acecba-0dad-4cdf-b8c9-381528936c58 --value)"; head -c 4096 /dev/urandom; } | systemd-creds encrypt --name=credential.secret --with-key=host+tpm2 - -
-        "credential.secret:${./_secret/credential.secret.encrypted}"
-      ];
     };
   };
 }

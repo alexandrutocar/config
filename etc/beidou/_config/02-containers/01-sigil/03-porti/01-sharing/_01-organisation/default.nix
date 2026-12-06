@@ -5,7 +5,6 @@
   ...
 }: let
   inherit (lib.extra.files.list) recursive;
-  inherit (lib.modules) mkAfter;
   inherit (lib.extra.sigil) getConfig getULA shortPathToContainers;
 in let
   targetConfig = getConfig target;
@@ -22,21 +21,30 @@ in {
         containers = {
           porti = {
             ${mid} = {
-              modules = recursive ./_config;
-              nspawn = {
-                settings = {
-                  Files = {
-                    Bind = [
-                      "/state/var/lib/machines/${mid}/var/lib/postgresql:/var/lib/postgresql:idmap"
-                      "/state/var/lib/machines/${mid}/var/lib/redis:/var/lib/redis:idmap"
-                      "/state/var/lib/machines/${mid}/var/lib/stalwart:/var/lib/stalwart:idmap"
-                    ];
-                  };
+              persistence = {
+                stores = {
+                  state = [
+                    {
+                      path = "/var/lib/postgresql";
+                      type = "directory";
+                    }
+                    {
+                      path = "/var/lib/redis";
+                      type = "directory";
+                    }
+                    {
+                      path = "/var/lib/stalwart";
+                      type = "directory";
+                    }
+                  ];
                 };
-                flags = mkAfter [
-                  "--load-credential=credential.secret:%d/credential.secret"
-                ];
               };
+
+              credential = {
+                secret = ./_secret/credential.secret.encrypted;
+              };
+
+              modules = recursive ./_config;
 
               rules = {
                 networkTraffic = {
@@ -64,15 +72,6 @@ in {
           };
         };
       };
-    };
-  };
-
-  systemd.services."systemd-nspawn@${mid}" = {
-    serviceConfig = {
-      LoadCredentialEncrypted = [
-        # { xxd -r -p <<< "$(systemd-id128 show "a8dd2ef786c84a7eaf8ab3f98a2f31d3" --app-specific=d3acecba-0dad-4cdf-b8c9-381528936c58 --value)"; head -c 4096 /dev/urandom; } | systemd-creds encrypt --name=credential.secret --with-key=host+tpm2 - -
-        "credential.secret:${./_secret/credential.secret.encrypted}"
-      ];
     };
   };
 }

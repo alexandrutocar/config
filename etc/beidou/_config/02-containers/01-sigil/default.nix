@@ -10,6 +10,29 @@ in {
     enable = true;
 
     settings = {
+      systemd = {
+        credential.secret = {
+          withKey = "host+tpm2";
+        };
+      };
+
+      storage = {
+        blobs = {
+          root = "/blobs";
+          zfsDataset = "pool/blobs";
+        };
+
+        media = {
+          root = "/media";
+          zfsDataset = "data/media";
+        };
+
+        state = {
+          root = "/state";
+          zfsDataset = "pool/state";
+        };
+      };
+
       network = let
         systemSite = addresses.on-prem.specht;
       in {

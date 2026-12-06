@@ -5,7 +5,6 @@
 }: let
   inherit (lib.extra.files.list) recursive;
   inherit (lib.extra.sigil) getConfig getULA shortPathToContainers;
-  inherit (lib.modules) mkAfter;
 in let
   targetConfig = getConfig target;
 
@@ -21,23 +20,30 @@ in {
         containers = {
           intra = {
             ${mid} = {
-              modules = recursive ./_config;
-
-              nspawn = {
-                settings = {
-                  Files = {
-                    Bind = [
-                      "/state/var/lib/machines/${mid}/var/lib/davis/homes:/var/lib/davis/homes:idmap"
-                      "/state/var/lib/machines/${mid}/var/lib/davis/public:/var/lib/davis/public:idmap"
-                      "/state/var/lib/machines/${mid}/var/lib/davis/data.db:/var/lib/davis/data.db:idmap"
-                    ];
-                  };
+              persistence = {
+                stores = {
+                  state = [
+                    {
+                      path = "/var/lib/davis/homes";
+                      type = "directory";
+                    }
+                    {
+                      path = "/var/lib/davis/public";
+                      type = "directory";
+                    }
+                    {
+                      path = "/var/lib/davis/data.db";
+                      type = "file";
+                    }
+                  ];
                 };
-
-                flags = mkAfter [
-                  "--load-credential=credential.secret:%d/credential.secret"
-                ];
               };
+
+              credential = {
+                secret = ./_secret/credential.secret.encrypted;
+              };
+
+              modules = recursive ./_config;
 
               rules = {
                 networkTraffic = {
@@ -61,15 +67,6 @@ in {
           };
         };
       };
-    };
-  };
-
-  systemd.services."systemd-nspawn@${mid}" = {
-    serviceConfig = {
-      LoadCredentialEncrypted = [
-        # { xxd -r -p <<< "$(systemd-id128 show "a8e714def15849fc958a9176f25d2973" --app-specific=d3acecba-0dad-4cdf-b8c9-381528936c58 --value)"; head -c 4096 /dev/urandom; } | systemd-creds encrypt --name=credential.secret --with-key=host+tpm2 - -
-        "credential.secret:${./_secret/credential.secret.encrypted}"
-      ];
     };
   };
 }

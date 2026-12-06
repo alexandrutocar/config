@@ -6,7 +6,6 @@
   inherit (lib.extra) ip;
   inherit (lib.extra.files.list) recursive;
   inherit (lib.extra.sigil) getConfig getGUA getULA shortPathToContainers;
-  inherit (lib.modules) mkAfter;
 in let
   targetConfig = getConfig target;
 
@@ -22,13 +21,11 @@ in {
         containers = {
           intra = {
             ${mid} = {
-              modules = recursive ./_config;
-
-              nspawn = {
-                flags = mkAfter [
-                  "--load-credential=credential.secret:%d/credential.secret"
-                ];
+              credential = {
+                secret = ./_secret/credential.secret.encrypted;
               };
+
+              modules = recursive ./_config;
 
               rules = {
                 networkTraffic = {
@@ -74,15 +71,6 @@ in {
           };
         };
       };
-    };
-  };
-
-  systemd.services."systemd-nspawn@${mid}" = {
-    serviceConfig = {
-      LoadCredentialEncrypted = [
-        # { xxd -r -p <<< "$(systemd-id128 show "b6cab86464cc454d864730348af279da" --app-specific=d3acecba-0dad-4cdf-b8c9-381528936c58 --value)"; head -c 4096 /dev/urandom; } | systemd-creds encrypt --name=credential.secret --with-key=host+tpm2 - -
-        "credential.secret:${./_secret/credential.secret.encrypted}"
-      ];
     };
   };
 }

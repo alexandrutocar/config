@@ -283,7 +283,19 @@
       module-sigil-traffic-rules = import ./nix/modules/nixos/virtualisation/sigil/_tests/traffic-rules.nix {
         inherit pkgs lib self;
       };
+      module-sigil-credential = import ./nix/modules/nixos/virtualisation/sigil/_tests/credential.nix {
+        inherit pkgs lib self;
+      };
+      module-sigil-modules = import ./nix/modules/nixos/virtualisation/sigil/_tests/modules.nix {
+        inherit pkgs lib self;
+      };
       module-sigil-ipv4 = import ./nix/modules/nixos/virtualisation/sigil/_tests/ipv4.nix {
+        inherit pkgs lib self;
+      };
+      module-sigil-persistence = import ./nix/modules/nixos/virtualisation/sigil/_tests/persistence.nix {
+        inherit pkgs lib self;
+      };
+      module-sigil-persistence-checks = import ./nix/modules/nixos/virtualisation/sigil/_tests/persistence-checks.nix {
         inherit pkgs lib self;
       };
       module-radii-site-table = import ./nix/modules/nixos/services/networking/radii/_tests/site-table.nix {

@@ -10,6 +10,19 @@ in {
     enable = true;
 
     settings = {
+      systemd = {
+        credential.secret = {
+          withKey = "host";
+        };
+      };
+
+      storage = {
+        state = {
+          root = "/state";
+          zfsDataset = "pool/state";
+        };
+      };
+
       network = let
         systemSite = addresses.provider.hetzner-cloud-server;
       in {

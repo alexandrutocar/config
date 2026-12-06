@@ -5,7 +5,6 @@
 }: let
   inherit (lib.alias) radii;
   inherit (lib.extra.files.list) recursive;
-  inherit (lib.modules) mkAfter;
   inherit (lib.extra.sigil) getULA shortPathToContainers;
 in let
   containers = shortPathToContainers config;
@@ -19,21 +18,22 @@ in {
         containers = {
           porti = {
             ${mid} = {
-              modules = recursive ./_config;
-
-              nspawn = {
-                settings = {
-                  Files = {
-                    Bind = [
-                      "/state/var/lib/machines/${mid}/var/lib/stalwart:/var/lib/stalwart:idmap"
-                    ];
-                  };
+              persistence = {
+                stores = {
+                  state = [
+                    {
+                      path = "/var/lib/stalwart";
+                      type = "directory";
+                    }
+                  ];
                 };
-
-                flags = mkAfter [
-                  "--load-credential=credential.secret:%d/credential.secret"
-                ];
               };
+
+              credential = {
+                secret = ./_secret/credential.secret.encrypted;
+              };
+
+              modules = recursive ./_config;
 
               rules = {
                 networkTraffic = {
@@ -67,15 +67,6 @@ in {
           };
         };
       };
-    };
-  };
-
-  systemd.services."systemd-nspawn@${mid}" = {
-    serviceConfig = {
-      LoadCredentialEncrypted = [
-        # { xxd -r -p <<< "$(systemd-id128 show "c7f4d370804346c897ae39417237ac82" --app-specific=d3acecba-0dad-4cdf-b8c9-381528936c58 --value)"; head -c 4096 /dev/urandom; } | systemd-creds encrypt --name=credential.secret --with-key=host - -
-        "credential.secret:${./_secret/credential.secret.encrypted}"
-      ];
     };
   };
 }

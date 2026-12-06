@@ -5,7 +5,6 @@
 }: let
   inherit (lib.extra.files.list) recursive;
   inherit (lib.extra.sigil) shortPathToContainers toInternet;
-  inherit (lib.modules) mkAfter;
 in let
   containers = shortPathToContainers config;
 
@@ -19,6 +18,21 @@ in {
         containers = {
           porti = {
             ${mid} = {
+              persistence = {
+                stores = {
+                  state = [
+                    {
+                      path = "/var/lib/tor";
+                      type = "directory";
+                    }
+                  ];
+                };
+              };
+
+              credential = {
+                secret = ./_secret/credential.secret.encrypted;
+              };
+
               addresses = {
                 ipv4 = {
                   enable = true;
@@ -26,19 +40,6 @@ in {
               };
 
               modules = recursive ./_config;
-
-              nspawn = {
-                settings = {
-                  Files = {
-                    Bind = [
-                      "/state/var/lib/machines/${mid}/var/lib/tor/onion/notes:/var/lib/tor/onion/notes:idmap"
-                    ];
-                  };
-                };
-                flags = mkAfter [
-                  "--load-credential=credential.secret:%d/credential.secret"
-                ];
-              };
 
               rules = {
                 networkTraffic = {
@@ -68,15 +69,6 @@ in {
           };
         };
       };
-    };
-  };
-
-  systemd.services."systemd-nspawn@${mid}" = {
-    serviceConfig = {
-      LoadCredentialEncrypted = [
-        # { xxd -r -p <<< "$(systemd-id128 show "d3453405e81e4feaa790fb11a6081c4a" --app-specific=d3acecba-0dad-4cdf-b8c9-381528936c58 --value)"; head -c 4096 /dev/urandom; } | systemd-creds encrypt --name=credential.secret --with-key=host - -
-        "credential.secret:${./_secret/credential.secret.encrypted}"
-      ];
     };
   };
 }

@@ -7,7 +7,6 @@
   inherit (lib.alias) resolvers;
   inherit (lib.extra.files.list) recursive;
   inherit (lib.extra.sigil) getULA shortPathToContainers toInternet;
-  inherit (lib.modules) mkAfter;
 in let
   fischlContainers = shortPathToContainers self.nixosConfigurations.fischl.config;
 
@@ -23,6 +22,21 @@ in {
         containers = {
           porti = {
             ${mid} = {
+              persistence = {
+                stores = {
+                  state = [
+                    {
+                      path = "/var/lib/caddy";
+                      type = "directory";
+                    }
+                  ];
+                };
+              };
+
+              credential = {
+                secret = ./_secret/credential.secret.encrypted;
+              };
+
               addresses = {
                 ipv4 = {
                   enable = true;
@@ -38,19 +52,6 @@ in {
               };
 
               modules = recursive ./_config;
-
-              nspawn = {
-                settings = {
-                  Files = {
-                    Bind = [
-                      "/state/var/lib/machines/${mid}/var/lib/caddy:/var/lib/caddy:idmap"
-                    ];
-                  };
-                };
-                flags = mkAfter [
-                  "--load-credential=credential.secret:%d/credential.secret"
-                ];
-              };
 
               rules = {
                 publishedPorts = let
@@ -218,15 +219,6 @@ in {
           };
         };
       };
-    };
-  };
-
-  systemd.services."systemd-nspawn@${mid}" = {
-    serviceConfig = {
-      LoadCredentialEncrypted = [
-        # { xxd -r -p <<< "$(systemd-id128 show "c8ac5cd575634e689dce68bb11224eab" --app-specific=d3acecba-0dad-4cdf-b8c9-381528936c58 --value)"; head -c 4096 /dev/urandom; } | systemd-creds encrypt --name=credential.secret --with-key=host - -
-        "credential.secret:${./_secret/credential.secret.encrypted}"
-      ];
     };
   };
 }

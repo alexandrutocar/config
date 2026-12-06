@@ -5,7 +5,6 @@
 }: let
   inherit (lib.extra.files.list) recursive;
   inherit (lib.extra.sigil) getConfig getULA shortPathToContainers;
-  inherit (lib.modules) mkAfter;
 in let
   targetConfig = getConfig target;
 
@@ -21,22 +20,26 @@ in {
         containers = {
           intra = {
             ${mid} = {
-              modules = recursive ./_config;
-
-              nspawn = {
-                settings = {
-                  Files = {
-                    Bind = [
-                      "/state/var/lib/machines/${mid}/var/lib/lldap/users.db:/var/lib/lldap/users.db:idmap"
-                      "/state/var/lib/machines/${mid}/var/lib/pocket-id:/var/lib/pocket-id:idmap"
-                    ];
-                  };
+              persistence = {
+                stores = {
+                  state = [
+                    {
+                      path = "/var/lib/lldap/users.db";
+                      type = "file";
+                    }
+                    {
+                      path = "/var/lib/pocket-id";
+                      type = "directory";
+                    }
+                  ];
                 };
-
-                flags = mkAfter [
-                  "--load-credential=credential.secret:%d/credential.secret"
-                ];
               };
+
+              credential = {
+                secret = ./_secret/credential.secret.encrypted;
+              };
+
+              modules = recursive ./_config;
 
               rules = {
                 networkTraffic = {
@@ -77,15 +80,6 @@ in {
           };
         };
       };
-    };
-  };
-
-  systemd.services."systemd-nspawn@${mid}" = {
-    serviceConfig = {
-      LoadCredentialEncrypted = [
-        # { xxd -r -p <<< "$(systemd-id128 show "c38a828e58a749af894dba02f936d211" --app-specific=d3acecba-0dad-4cdf-b8c9-381528936c58 --value)"; head -c 4096 /dev/urandom; } | systemd-creds encrypt --name=credential.secret --with-key=host+tpm2 - -
-        "credential.secret:${./_secret/credential.secret.encrypted}"
-      ];
     };
   };
 }

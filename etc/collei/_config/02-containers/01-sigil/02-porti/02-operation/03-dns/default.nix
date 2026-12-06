@@ -8,7 +8,6 @@
   inherit (lib.extra.sigil) getConfig shortPathToContainers;
   inherit (lib.extra.trivial) mapPipeline;
   inherit (lib.lists) concatMap unique;
-  inherit (lib.modules) mkAfter;
 in let
   targetConfig = getConfig target;
 
@@ -24,6 +23,10 @@ in {
         containers = {
           porti = {
             ${mid} = {
+              credential = {
+                secret = ./_secret/credential.secret.encrypted;
+              };
+
               addresses = {
                 ipv4 = {
                   enable = true;
@@ -31,12 +34,6 @@ in {
               };
 
               modules = recursive ./_config;
-
-              nspawn = {
-                flags = mkAfter [
-                  "--load-credential=credential.secret:%d/credential.secret"
-                ];
-              };
 
               rules = let
                 dns = {
@@ -72,15 +69,6 @@ in {
           };
         };
       };
-    };
-  };
-
-  systemd.services."systemd-nspawn@${mid}" = {
-    serviceConfig = {
-      LoadCredentialEncrypted = [
-        # { xxd -r -p <<< "$(systemd-id128 show "baa45f8a4c4341edbcc65365c1c4a555" --app-specific=d3acecba-0dad-4cdf-b8c9-381528936c58 --value)"; head -c 4096 /dev/urandom; } | systemd-creds encrypt --name=credential.secret --with-key=host - -
-        "credential.secret:${./_secret/credential.secret.encrypted}"
-      ];
     };
   };
 }
