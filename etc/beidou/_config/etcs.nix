@@ -1,6 +1,7 @@
 {
-  self,
+  pkgs,
   lib,
+  self,
   ...
 }: {
   imports = lib.lists.singleton (self + "/etc/shared/01-settings/etcs.nix");
@@ -15,6 +16,8 @@
     # Ignore lid events - keep running.
     sensor.lid.enable = false;
   };
+
+  environment.systemPackages = with pkgs; [waypipe];
 
   powerManagement.cpuFreqGovernor = "performance";
 }
