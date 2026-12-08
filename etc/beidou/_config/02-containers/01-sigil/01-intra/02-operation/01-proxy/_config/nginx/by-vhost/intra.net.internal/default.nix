@@ -72,6 +72,10 @@ in {
 
       locations = {
         "/" = {
+          extraConfig = ''
+            client_max_body_size 512M;
+          '';
+
           proxyPass = let
             target = sigil.containers.intra.a8e714de-f158-49fc-958a-9176f25d2973;
           in

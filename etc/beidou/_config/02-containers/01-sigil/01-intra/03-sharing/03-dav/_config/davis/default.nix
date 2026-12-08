@@ -88,6 +88,10 @@ in {
       };
 
       nginx = {
+        extraConfig = ''
+          client_max_body_size 512M;
+        '';
+
         listen = [
           {
             addr = sigil.self |> getULA |> ip.toURIHost;

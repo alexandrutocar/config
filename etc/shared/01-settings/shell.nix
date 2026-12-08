@@ -26,6 +26,11 @@ in {
     # ---
     git = {
       enable = true;
+
+      lfs = {
+        enable = true;
+      };
+
       config = {
         alias = {
           st = "status -sb";
