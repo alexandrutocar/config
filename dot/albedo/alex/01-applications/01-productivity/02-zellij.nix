@@ -10,14 +10,18 @@ in {
       settings = let
         inherit (kdl.lib) node;
       in [
-        (node "show_startup_tips" null [false] {} [])
         (node "default_shell" null ["zsh"] {} [])
+        (node "show_startup_tips" null [false] {} [])
       ];
 
-      plugins = with pkgs.zellijPlugins; [zjstatus];
+      plugins = with pkgs.zellijPlugins; [
+        zjstatus
+      ];
 
-      exitShellOnExit = true;
-      attachExistingSession = true;
+      # ────────────────────────────────────────────────────────────────────────
+      # NOTE: Certain TUIs (e.g. Yazi) break inside Zellij.
+      # ────────────────────────────────────────────────────────────────────────
+      enableZshIntegration = false;
     };
   };
 }
