@@ -1,5 +1,7 @@
 {pkgs, ...}: {
-  home.packages = with pkgs; [
-    stellarium
-  ];
+  home = {
+    packages = with pkgs; [
+      stellarium
+    ];
+  };
 }

@@ -1,7 +1,5 @@
 _: {
   programs = {
-    # INTERNET
-    # --------
     firefox = {
       enable = true;
 
@@ -39,11 +37,17 @@ _: {
     };
   };
 
-  wayland.windowManager.river.settings = {
-    rule-add = {
-      "-app-id"."'firefox'"."-title" = {
-        "'*'" = "tags 2";
-        "'Extension: *'" = "float";
+  wayland = {
+    windowManager = {
+      river = {
+        settings = {
+          rule-add = {
+            "-app-id"."'firefox'"."-title" = {
+              "'*'" = "tags 2";
+              "'Extension: *'" = "float";
+            };
+          };
+        };
       };
     };
   };

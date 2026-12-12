@@ -1,97 +1,101 @@
 _: {
-  programs.tofi = {
-    enable = true;
+  programs = {
+    tofi = {
+      enable = true;
 
-    settings = {
-      font = "Tamsyn";
+      settings = {
+        font = "Tamsyn";
 
-      font-size = 15;
+        font-size = 15;
 
-      text-color = "#AAAAAA";
+        text-color = "#AAAAAA";
 
-      prompt-color = "#FFFFFF";
+        prompt-color = "#FFFFFF";
 
-      selection-color = "#AAAAAA";
+        selection-color = "#AAAAAA";
 
-      selection-match-color = "#FFFFFF";
+        selection-match-color = "#FFFFFF";
 
-      prompt-text = "Run:";
+        prompt-text = "Run:";
 
-      prompt-padding = 17;
+        prompt-padding = 17;
 
-      result-spacing = 17;
+        result-spacing = 17;
 
-      horizontal = true;
+        horizontal = true;
 
-      min-input-width = 300;
+        min-input-width = 300;
 
-      width = "68%";
+        width = "68%";
 
-      height = 55;
+        height = 55;
 
-      background-color = "#000000";
+        background-color = "#000000";
 
-      outline-width = 0;
+        outline-width = 0;
 
-      border-width = 1;
+        border-width = 1;
 
-      border-color = "#AAAAAA";
+        border-color = "#AAAAAA";
 
-      clip-to-padding = false;
+        clip-to-padding = false;
 
-      padding-top = 17;
+        padding-top = 17;
 
-      padding-left = 17;
+        padding-left = 17;
 
-      require-match = false;
+        require-match = false;
 
-      hide-input = false;
+        hide-input = false;
 
-      terminal = "foot";
+        terminal = "foot";
+      };
     };
   };
 
-  xdg.desktopEntries = {
-    reboot = {
-      name = "Reboot";
-      exec = "systemctl reboot";
-      type = "Application";
+  xdg = {
+    desktopEntries = {
+      reboot = {
+        name = "Reboot";
+        exec = "systemctl reboot";
+        type = "Application";
 
-      categories = ["System"];
+        categories = ["System"];
 
-      settings = {
-        Comment = "Reboot the system";
+        settings = {
+          Comment = "Reboot the system";
+        };
+
+        terminal = false;
       };
 
-      terminal = false;
-    };
+      lock = {
+        name = "Lock";
+        exec = "locker lock";
+        type = "Application";
 
-    shutdown = {
-      name = "Shutdown";
-      exec = "systemctl poweroff";
-      type = "Application";
+        categories = ["System"];
 
-      categories = ["System"];
+        settings = {
+          Comment = "Lock the screen";
+        };
 
-      settings = {
-        Comment = "Power system off";
+        terminal = false;
       };
 
-      terminal = false;
-    };
+      shutdown = {
+        name = "Shutdown";
+        exec = "systemctl poweroff";
+        type = "Application";
 
-    lock = {
-      name = "Lock";
-      exec = "locker lock";
-      type = "Application";
+        categories = ["System"];
 
-      categories = ["System"];
+        settings = {
+          Comment = "Power system off";
+        };
 
-      settings = {
-        Comment = "Lock the screen";
+        terminal = false;
       };
-
-      terminal = false;
     };
   };
 }

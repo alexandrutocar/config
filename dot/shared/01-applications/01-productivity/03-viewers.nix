@@ -1,6 +1,8 @@
 {pkgs, ...}: {
-  home.packages = with pkgs; [
-    feh # photo
-    mpv # image/video/audio
-  ];
+  home = {
+    packages = with pkgs; [
+      feh # some picture formats
+      mpv # couple media formats
+    ];
+  };
 }

@@ -1,5 +1,7 @@
 {pkgs, ...}: {
-  home.packages = with pkgs; [
-    castero
-  ];
+  home = {
+    packages = with pkgs; [
+      castero
+    ];
+  };
 }

@@ -1,10 +1,20 @@
 {pkgs, ...}: {
-  home.packages = with pkgs; [
-    anki
-  ];
+  home = {
+    packages = with pkgs; [
+      anki
+    ];
+  };
 
-  wayland.windowManager.river.settings.rule-add = {
-    "-app-id"."'anki'"."-title"."'Add'" = "float";
-    "-app-id"."'anki'"."-title"."'Browse *'" = "float";
+  wayland = {
+    windowManager = {
+      river = {
+        settings = {
+          rule-add = {
+            "-app-id"."'anki'"."-title"."'Add'" = "float";
+            "-app-id"."'anki'"."-title"."'Browse *'" = "float";
+          };
+        };
+      };
+    };
   };
 }

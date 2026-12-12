@@ -1,5 +1,7 @@
 _: {
-  programs.vscodium = {
-    enable = true;
+  programs = {
+    vscodium = {
+      enable = true;
+    };
   };
 }

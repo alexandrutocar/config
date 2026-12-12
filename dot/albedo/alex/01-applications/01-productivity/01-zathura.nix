@@ -1,15 +1,23 @@
 _: {
-  programs.zathura = {
-    enable = true;
+  programs = {
+    zathura = {
+      enable = true;
 
-    options = {
-      selection-clipboard = "clipboard";
+      options = {
+        selection-clipboard = "clipboard";
+      };
     };
   };
 
-  wayland.windowManager.river.settings = {
-    rule-add = {
-      "-app-id"."'org.pwmt.zathura'" = ["ssd" "float"];
+  wayland = {
+    windowManager = {
+      river = {
+        settings = {
+          rule-add = {
+            "-app-id"."'org.pwmt.zathura'" = ["ssd" "float"];
+          };
+        };
+      };
     };
   };
 }

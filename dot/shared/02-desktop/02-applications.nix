@@ -27,9 +27,4 @@ _: {
     enable = true;
     style.name = "adwaita-dark";
   };
-
-  # DEFAULT
-  # -------
-  xdg.mimeApps.defaultApplications = {
-  };
 }
