@@ -27,4 +27,10 @@ _: {
     enable = true;
     style.name = "adwaita-dark";
   };
+
+  xdg = {
+    mimeApps = {
+      enable = true;
+    };
+  };
 }
