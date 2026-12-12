@@ -455,7 +455,6 @@ in let
       */
       shallow = directory:
         _list directory {
-          filter = _: _: true;
           mapper = name: type:
             builtins.concatStringsSep "/" [
               directory
