@@ -20,7 +20,13 @@ _: {
       enable = true;
 
       settings = {
-        main.font = "Tamsyn:size=11";
+        main = {
+          font = "Tamsyn:size=11";
+        };
+
+        colors-dark = {
+          background = "000000";
+        };
       };
     };
   };
