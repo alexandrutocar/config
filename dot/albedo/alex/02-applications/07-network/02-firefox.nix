@@ -1,4 +1,6 @@
-_: {
+{lib, ...}: let
+  inherit (lib.attrsets) genAttrs;
+in {
   programs = {
     firefox = {
       enable = true;
@@ -34,6 +36,17 @@ _: {
           };
         };
       };
+    };
+  };
+
+  xdg = {
+    mimeApps = {
+      defaultApplications = genAttrs [
+        "application/xhtml+xml"
+        "text/html"
+        "x-scheme-handler/http"
+        "x-scheme-handler/https"
+      ] (_: "firefox.desktop");
     };
   };
 

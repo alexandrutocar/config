@@ -1,4 +1,6 @@
-_: {
+{lib, ...}: let
+  inherit (lib.attrsets) genAttrs;
+in {
   programs = {
     vscodium = {
       enable = true;
@@ -7,9 +9,12 @@ _: {
 
   xdg = {
     mimeApps = {
-      defaultApplications = {
-        "application/x-x509-ca-cert" = "codium.desktop";
-      };
+      defaultApplications = let
+        certificate = [
+          "application/x-x509-ca-cert"
+        ];
+      in
+        genAttrs (certificate ++ ["text/plain"]) (_: "codium.desktop");
     };
   };
 }

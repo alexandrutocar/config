@@ -1,4 +1,10 @@
-{pkgs, ...}: {
+{
+  pkgs,
+  lib,
+  ...
+}: let
+  inherit (lib.attrsets) genAttrs;
+in {
   programs = {
     thunderbird = {
       enable = true;
@@ -14,6 +20,15 @@
           };
         };
       };
+    };
+  };
+
+  xdg = {
+    mimeApps = {
+      defaultApplications = genAttrs [
+        "message/rfc822"
+        "x-scheme-handler/mailto"
+      ] (_: "thunderbird.desktop");
     };
   };
 
