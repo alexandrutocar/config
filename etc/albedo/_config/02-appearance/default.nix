@@ -6,7 +6,7 @@
   ...
 }: let
   inherit (lib.lists) singleton;
-  inherit (lib.meta) getExe;
+  inherit (lib.meta) getExe getExe';
 in {
   imports = singleton (self + "/etc/shared/01-settings/appearance.nix");
 
@@ -54,26 +54,63 @@ in {
 
   # DEFAULT XDP
   # -----------
-  xdg.portal = {
-    extraPortals = with pkgs; [
-      xdg-desktop-portal-gtk
-    ];
+  xdg = {
+    portal = {
+      config = let
+        default = ["red" "wlr"];
+      in {
+        river = {
+          inherit default;
+        };
 
-    config = {
-      common = {
-        default = ["gtk"];
+        common = {
+          inherit default;
+        };
       };
-    };
-  };
 
-  # XDPW (xdg-desktop-portal-wlr)
-  # -----------------------------
-  xdg.portal.wlr = {
-    enable = true;
-    settings = {
-      screencast = {
-        chooser_type = "dmenu";
-        chooser_cmd = "${pkgs.tofi}/bin/tofi";
+      red = {
+        enable = true;
+
+        settings = {
+          terminal = [(getExe pkgs.foot) "--app-id=red-picker" "--title={title}" "--"];
+
+          menu = [(getExe' pkgs.tofi "tofi") "--prompt-text={prompt}" "--require-match=true"];
+
+          picker = {
+            directory = ["yazi" "--cwd-file={out}" "{path}"];
+
+            open = ["yazi" "--chooser-file={out}" "{path}"];
+
+            save = ["yazi" "--cwd-file={out}" "--chooser-file={overwrite}" "{path}"];
+
+            hints = {
+              open = "Enter opens, Q cancels";
+              open-multiple = "Enter opens, Space selects, Q cancels";
+              directory = "go into the folder and press q, Q cancels";
+              save = "q saves here, Enter on a file replaces it, Q cancels";
+              save-many = "go to the folder and press q, Q cancels";
+            };
+          };
+
+          appearance = {
+            color-scheme = "dark";
+
+            accent-color = [0.816 0.267 0.267];
+          };
+        };
+      };
+
+      # XDPW (xdg-desktop-portal-wlr)
+      # -----------------------------
+      wlr = {
+        enable = true;
+
+        settings = {
+          screencast = {
+            chooser_type = "dmenu";
+            chooser_cmd = getExe' pkgs.tofi "tofi";
+          };
+        };
       };
     };
   };
