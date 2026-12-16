@@ -18,10 +18,14 @@
     };
   };
 
-  systemd.user.services = {
-    wbg = {
-      Service = {
-        Slice = ["session-graphical.slice"];
+  systemd = {
+    user = {
+      services = {
+        wbg = {
+          Service = {
+            Slice = ["session-graphical.slice"];
+          };
+        };
       };
     };
   };
