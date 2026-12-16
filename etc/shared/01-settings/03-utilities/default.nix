@@ -1,11 +1,12 @@
 {
-  config,
   pkgs,
   lib,
   ...
 }: let
-  inherit (lib.meta) getExe;
+  inherit (lib.extra.files.list) recursive;
 in {
+  imports = recursive ./by-name;
+
   # USER'S SHELL
   # ------------
   users.defaultUserShell = pkgs.zsh;
@@ -19,87 +20,6 @@ in {
       settings = {
         paging = "never";
         theme = "ansi";
-      };
-    };
-
-    # GIT
-    # ---
-    git = {
-      enable = true;
-
-      lfs = {
-        enable = true;
-      };
-
-      config = {
-        alias = {
-          st = "status -sb";
-          co = "checkout";
-          br = "branch";
-          lg = "log --oneline --graph --decorate --all";
-        };
-
-        init.defaultBranch = "main";
-
-        color = {
-          ui = "auto";
-          branch = "auto";
-          diff = "auto";
-          status = "auto";
-        };
-
-        commit.gpgSign = true;
-
-        gc.auto = 256;
-
-        gpg.program = "${getExe pkgs.gnupg}";
-
-        core = {
-          editor = "${getExe config.programs.vim.package}";
-          pager = "less -FRX";
-          whitespace = "fix,-indent-with-non-tab,trailing-space,cr-at-eol";
-        };
-
-        credentials.helper = "cache";
-
-        log.showSignature = true;
-
-        merge.verifySignatures = true;
-
-        pager.log = "less --pager=quit-if-one-screen";
-
-        protocol.version = 2;
-
-        tag.gpgSign = true;
-
-        transfer.credentialsInUrl = "die";
-
-        http.sslVerify = true;
-
-        http.followRedirects = false;
-
-        url = {
-          "git@github.com:" = {
-            insteadOf = [
-              "gh:"
-              "github:"
-            ];
-          };
-
-          "git@codeberg.org:" = {
-            insteadOf = [
-              "cb:"
-              "codeberg:"
-            ];
-          };
-
-          "git@git.sr.ht:" = {
-            insteadOf = [
-              "srht:"
-              "sourcehut:"
-            ];
-          };
-        };
       };
     };
 
@@ -173,43 +93,6 @@ in {
     # ---
     vim = {
       enable = true;
-    };
-
-    # YAZI
-    # ----
-    yazi = {
-      enable = true;
-      plugins = {
-        inherit
-          (pkgs.yaziPlugins)
-          chmod
-          diff
-          git
-          mount
-          piper
-          smart-enter
-          smart-paste
-          smart-filter
-          jump-to-char
-          bypass
-          starship
-          restore
-          time-travel
-          ;
-      };
-      settings = {
-        yazi = {};
-        theme = {};
-        keymap = {
-          manager.prepend_keymap = [
-            {
-              on = "T";
-              run = ''shell --orphan --confirm "$TERM ."'';
-              desc = "Open new terminal at current directory";
-            }
-          ];
-        };
-      };
     };
 
     # ZOXIDE

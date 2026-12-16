@@ -7,7 +7,7 @@
   inherit (lib.lists) singleton;
   inherit (lib.modules) mkMerge;
 in {
-  imports = singleton (self + "/etc/shared/01-settings/shell.nix");
+  imports = singleton (self + "/etc/shared/01-settings/03-utilities");
 
   environment.systemPackages = with pkgs; [
     comma
