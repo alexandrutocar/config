@@ -48,7 +48,7 @@ in {
   };
 
   config = let
-    inherit (lib.modules) mkIf;
+    inherit (lib.modules) mkDefault mkIf;
   in
     mkIf cfg.enable {
       environment.systemPackages = [
@@ -64,8 +64,8 @@ in {
 
         config = {
           river = {
-            "org.freedesktop.impl.portal.Screenshot" = ["wlr"];
-            "org.freedesktop.impl.portal.ScreenCast" = ["wlr"];
+            "org.freedesktop.impl.portal.Screenshot" = mkDefault ["wlr"];
+            "org.freedesktop.impl.portal.ScreenCast" = mkDefault ["wlr"];
           };
         };
 

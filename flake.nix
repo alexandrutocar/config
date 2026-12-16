@@ -63,6 +63,15 @@
       url = "github:nix-community/home-manager";
       inputs.nixpkgs.follows = "nixos-unstable";
     };
+
+    # ────────────────────────────────────────────────────────────────────────
+    red = {
+      url = "git+https://forge.ueuie.earth/alex/red";
+      inputs = {
+        devenv.follows = "";
+        latest.follows = "nixos-unstable";
+      };
+    };
   };
 
   outputs = {self, ...} @ inputs: let
@@ -239,7 +248,12 @@
 
                 users = mergeAttrsList userList;
 
-                sharedModules = recursive ./nix/modules/home-manager;
+                sharedModules =
+                  recursive ./nix/modules/home-manager
+                  ++ (with inputs.red.homeManagerModules; [
+                    xdg-portal-red-yazi
+                    xdg-portal-red
+                  ]);
 
                 extraSpecialArgs = {
                   inherit self inputs hostName;
@@ -263,11 +277,19 @@
       # ────────────────────────────────────────────────────────────────────────
       # NOTE: Client systems with desktop environment and enduser applications.
       # ────────────────────────────────────────────────────────────────────────
-      albedo = mkEndpointSystem "albedo" [
-        (mkHome [
-          (mkUser "alex")
-        ])
-      ];
+      albedo = mkEndpointSystem "albedo" (
+        (
+          with inputs.red.nixosModules; [
+            xdg-portal-red-yazi
+            xdg-portal-red
+          ]
+        )
+        ++ [
+          (mkHome [
+            (mkUser "alex")
+          ])
+        ]
+      );
 
       # ────────────────────────────────────────────────────────────────────────
       # NOTE: Server systems with no graphical interface (running containers).
@@ -327,6 +349,14 @@
 
         lib = _: prev: {
           lib = prev.lib.extend libOverlay;
+        };
+
+        red = inputs.red.overlays.default;
+
+        yazi = final: super: let
+          inherit (import ./nix/packages/yazi final super) plugins;
+        in {
+          yaziPlugins = super.yaziPlugins // plugins;
         };
 
         tools = final: _: {

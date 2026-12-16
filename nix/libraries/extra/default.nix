@@ -455,7 +455,6 @@ in let
       */
       shallow = directory:
         _list directory {
-          filter = _: _: true;
           mapper = name: type:
             builtins.concatStringsSep "/" [
               directory
@@ -467,6 +466,17 @@ in let
               )
             ];
         };
+
+      yaziPlugins = directory:
+        builtins.listToAttrs (
+          _list directory {
+            filter = path: type: (type != "directory") && !(super.hasPrefix "_" (baseNameOf path)) && (super.strings.hasSuffix ".lua" path);
+            mapper = name: _: {
+              name = super.removeSuffix ".lua" name;
+              value = builtins.concatStringsSep "/" [directory name];
+            };
+          }
+        );
     };
   };
 

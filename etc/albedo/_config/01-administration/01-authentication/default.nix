@@ -5,7 +5,7 @@
 }: let
   inherit (lib.lists) singleton;
 in {
-  imports = singleton (self + "/etc/shared/01-settings/administration.nix");
+  imports = singleton (self + "/etc/shared/01-settings/01-administration");
 
   # PAM
   # ---
