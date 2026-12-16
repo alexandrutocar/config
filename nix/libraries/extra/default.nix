@@ -466,6 +466,17 @@ in let
               )
             ];
         };
+
+      yaziPlugins = directory:
+        builtins.listToAttrs (
+          _list directory {
+            filter = path: type: (type != "directory") && !(super.hasPrefix "_" (baseNameOf path)) && (super.strings.hasSuffix ".lua" path);
+            mapper = name: _: {
+              name = super.removeSuffix ".lua" name;
+              value = builtins.concatStringsSep "/" [directory name];
+            };
+          }
+        );
     };
   };
 
