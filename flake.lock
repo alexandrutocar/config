@@ -200,6 +200,27 @@
         "type": "github"
       }
     },
+    "red": {
+      "inputs": {
+        "devenv": [],
+        "latest": [
+          "nixos-unstable"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797071463,
+        "narHash": "sha256-Yp/k73UD46tGZfx2Ggmau9DRQoEmdTonIJQtYnSv/bU=",
+        "ref": "refs/heads/main",
+        "rev": "c26897a64ca408e7e9f31803a62506cec6c38d25",
+        "revCount": 1,
+        "type": "git",
+        "url": "https://forge.ueuie.earth/alex/red"
+      },
+      "original": {
+        "type": "git",
+        "url": "https://forge.ueuie.earth/alex/red"
+      }
+    },
     "root": {
       "inputs": {
         "devenv": "devenv",
@@ -208,7 +229,8 @@
         "impermanence": "impermanence",
         "lanzaboote": "lanzaboote",
         "nixos-unstable": "nixos-unstable",
-        "nixos-unstable-small": "nixos-unstable-small"
+        "nixos-unstable-small": "nixos-unstable-small",
+        "red": "red"
       }
     },
     "rust-overlay": {
