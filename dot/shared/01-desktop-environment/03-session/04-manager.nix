@@ -7,7 +7,7 @@
 
   wayland = {
     windowManager = {
-      river = {
+      river-classic = {
         enable = true;
 
         # ────────────────────────────────────────────────────────────────────────

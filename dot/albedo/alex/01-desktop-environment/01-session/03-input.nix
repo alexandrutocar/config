@@ -1,7 +1,7 @@
 _: {
   wayland = {
     windowManager = {
-      river = {
+      river-classic = {
         settings = {
           keyboard-layout = "'de'";
 

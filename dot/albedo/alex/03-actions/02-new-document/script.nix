@@ -30,7 +30,7 @@ in {
 
   wayland = {
     windowManager = {
-      river = {
+      river-classic = {
         settings = {
           map = {
             normal = {

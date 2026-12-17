@@ -32,7 +32,7 @@ in {
 
   wayland = {
     windowManager = {
-      river = {
+      river-classic = {
         settings = {
           # Background (if no Wallpaper)
           # ----------------------------

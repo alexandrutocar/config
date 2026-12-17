@@ -7,7 +7,7 @@
 
   wayland = {
     windowManager = {
-      river = {
+      river-classic = {
         settings = {
           rule-add = {
             "-app-id"."'anki'"."-title"."'Add'" = "float";

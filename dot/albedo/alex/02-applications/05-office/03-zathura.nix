@@ -33,7 +33,7 @@ in {
 
   wayland = {
     windowManager = {
-      river = {
+      river-classic = {
         settings = {
           rule-add = {
             "-app-id"."'org.pwmt.zathura'" = ["ssd" "float"];

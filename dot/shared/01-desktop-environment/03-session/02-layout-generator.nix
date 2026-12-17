@@ -8,7 +8,7 @@
 in {
   wayland = {
     windowManager = {
-      river = let
+      river-classic = let
         inherit (pkgs) rivercarro;
       in {
         settings = {

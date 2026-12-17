@@ -14,7 +14,7 @@
 in {
   wayland = {
     windowManager = {
-      river = let
+      river-classic = let
         inherit (pkgs.custom.scripts) brightness camera-privacy microphone-privacy screen;
       in {
         settings = {
