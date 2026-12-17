@@ -7,29 +7,13 @@
 in {
   home = {
     packages = with pkgs; [
-      feh # image viewer
-      mpv # media player
+      mpv
     ];
   };
 
   xdg = {
     mimeApps = {
       defaultApplications = let
-        image = [
-          "image/bmp"
-          "image/gif"
-          "image/heic"
-          "image/jpeg"
-          "image/png"
-          "image/tiff"
-          "image/webp"
-          "image/x-portable-anymap"
-          "image/x-portable-bitmap"
-          "image/x-portable-graymap"
-          "image/x-portable-pixmap"
-          "image/x-tga"
-        ];
-
         audio = [
           "audio/aac"
           "audio/flac"
@@ -56,8 +40,7 @@ in {
           "video/x-msvideo"
         ];
       in
-        genAttrs image (_: "feh.desktop")
-        // genAttrs (audio ++ video) (_: "mpv.desktop");
+        genAttrs (audio ++ video) (_: "mpv.desktop");
     };
   };
 }
