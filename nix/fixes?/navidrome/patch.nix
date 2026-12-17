@@ -3,7 +3,7 @@ _: super: let
 in let
   superPkg = super.navidrome-unwrapped;
 in {
-  navidrome-unwrapped = assert assertMsg (superPkg.version == "0.64.2") "Navidrome is now ${superPkg.version}: rebase patches and update this check...";
+  navidrome-unwrapped = assert assertMsg (superPkg.version == "0.65.0") "Navidrome is now ${superPkg.version}: rebase patches and update this check...";
     superPkg.overrideAttrs (old: {
       patches =
         (old.patches or [])

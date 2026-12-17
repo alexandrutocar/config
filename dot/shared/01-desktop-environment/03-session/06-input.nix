@@ -1,7 +1,7 @@
 _: {
   wayland = {
     windowManager = {
-      river = {
+      river-classic = {
         settings = {
           set-repeat = let
             delay = 300; # ms
