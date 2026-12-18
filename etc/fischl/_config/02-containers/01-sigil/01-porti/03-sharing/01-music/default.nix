@@ -27,20 +27,15 @@ in {
                 stores = {
                   blobs = [
                     {
-                      path = "/var/lib/navidrome/libraries";
+                      path = "/var/lib/aurral/library";
                       type = "directory";
                       copy = [{target = "bx11-524873";}];
-                    }
-                    {
-                      path = "/var/cache/navidrome";
-                      type = "directory";
-                      copy = [];
                     }
                   ];
 
                   state = [
                     {
-                      path = "/var/lib/navidrome";
+                      path = "/var/lib/aurral";
                       type = "directory";
                       copy = [{target = "bx11-524873";}];
                     }
@@ -136,7 +131,6 @@ in {
 
               rules = {
                 networkTraffic = let
-                  beidouContainers = shortPathToContainers self.nixosConfigurations.beidou.config;
                   colleiContainers = shortPathToContainers self.nixosConfigurations.collei.config;
                 in {
                   incoming = [
@@ -147,13 +141,12 @@ in {
                         {
                           protocol = "tcp";
                           ports = [
-                            targetConfig.services.navidrome.settings.Port
+                            targetConfig.services.aurral.port
                           ];
                         }
                       ];
 
                       sourceAddresses = [
-                        (beidouContainers.intra.e079b57e-4727-4408-8c33-39abaae975d9 |> getULA)
                         (colleiContainers.porti.c8ac5cd5-7563-4e68-9dce-68bb11224eab |> getULA)
                       ];
                     }

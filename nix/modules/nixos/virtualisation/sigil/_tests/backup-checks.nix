@@ -6,8 +6,8 @@
 #   - entries on a ZFS store are read from the job's snapshot, others live;
 #     excludes and SQLite databases are left out, the databases staged
 #   - the job waits for its snapshot, which stops the entries' units, each
-#     once, snapshots all its datasets at once and destroys them one by one;
-#     a job without ZFS stores gets no snapshot
+#     once, snapshots all its datasets at once, mounts them on the host and
+#     destroys them one by one; a job without ZFS stores gets no snapshot
 #   - the job checks every path it reads last before restic runs, and fails
 #     naming a missing one
 #   - the target's host key is known
@@ -351,13 +351,24 @@
       && elem "${snapshotUnit mids.zfs}.service" (serviceOf good mids.zfs).after;
 
     "the snapshot stops the entries' unit once, around it" =
-      hasInfix "systemctl --machine=${mids.zfs} stop 'app.service'\n" (snapshotScript mids.zfs)
-      && hasInfix "zfs snapshot 'pool/state@sigil-${job mids.zfs}' 'pool/state/db@sigil-${job mids.zfs}'\n" (snapshotScript mids.zfs);
+      hasInfix "systemctl --machine=${mids.zfs} stop ${escapeShellArgs ["app.service"]}\n" (snapshotScript mids.zfs)
+      && hasInfix "zfs snapshot ${escapeShellArgs ["pool/state@sigil-${job mids.zfs}" "pool/state/db@sigil-${job mids.zfs}"]}\n" (snapshotScript mids.zfs);
 
     "the snapshots are destroyed one by one" =
-      hasInfix "for snapshot in 'pool/state@sigil-${job mids.zfs}' 'pool/state/db@sigil-${job mids.zfs}'; do" good.systemd.services.${snapshotUnit mids.zfs}.preStop
+      hasInfix "for snapshot in ${escapeShellArgs ["pool/state@sigil-${job mids.zfs}" "pool/state/db@sigil-${job mids.zfs}"]}; do" good.systemd.services.${snapshotUnit mids.zfs}.preStop
       && hasInfix "zfs destroy \"$snapshot\"" good.systemd.services.${snapshotUnit mids.zfs}.preStop
       && hasInfix "for snapshot in" (snapshotScript mids.zfs);
+
+    "the snapshots are mounted on the host once taken" =
+      hasInfix
+      "zfs snapshot ${escapeShellArgs ["pool/state@sigil-${job mids.zfs}" "pool/state/db@sigil-${job mids.zfs}"]}\n"
+      (snapshotScript mids.zfs)
+      && hasInfix
+      "for dir in ${escapeShellArgs [
+        "/state/.zfs/snapshot/sigil-${job mids.zfs}"
+        "/state/db/.zfs/snapshot/sigil-${job mids.zfs}"
+      ]}; do"
+      (snapshotScript mids.zfs);
 
     "the job fails on a missing path, after staging" =
       hasSuffix

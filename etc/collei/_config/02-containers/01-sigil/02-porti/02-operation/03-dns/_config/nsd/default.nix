@@ -71,7 +71,7 @@ in {
           SOA = {
             nameServer = "vega.ns.ueuie.earth.";
             minimum = 3600;
-            serial = 2026120201;
+            serial = 2026121801;
             retry = 3600;
             expire = 1209600;
             refresh = 10800;
@@ -86,6 +86,14 @@ in {
 
           subdomains = mkMerge [
             {
+              "feeds" = {
+                AAAA = with target.proxy; [
+                  _main.ipv6
+                ];
+                A = with target.proxy; [
+                  _main.ipv4
+                ];
+              };
               "forge" = {
                 AAAA = with target.proxy; [
                   forge.ipv6

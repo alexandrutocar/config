@@ -8,8 +8,6 @@
   inherit (lib.extra.files.list) recursive;
   inherit (lib.extra.sigil) getULA shortPathToContainers toInternet;
 in let
-  fischlContainers = shortPathToContainers self.nixosConfigurations.fischl.config;
-
   containers = shortPathToContainers config;
 
   target = containers.porti.${mid};
@@ -80,7 +78,10 @@ in {
                 in
                   http ++ quic ++ ssh;
 
-                networkTraffic = {
+                networkTraffic = let
+                  beidouContainers = shortPathToContainers self.nixosConfigurations.beidou.config;
+                  fischlContainers = shortPathToContainers self.nixosConfigurations.fischl.config;
+                in {
                   incoming = let
                     sourceAddresses = ["::/0" "0.0.0.0/0"];
                   in [
@@ -147,6 +148,22 @@ in {
                     }
                   ];
                   outgoing = [
+                    {
+                      destinationAddresses =
+                        (with beidouContainers.porti; [
+                          a8b775b8-23ee-449c-af49-808d47c28308
+                        ])
+                        |> map getULA;
+
+                      allowedTraffic = [
+                        {
+                          protocol = "tcp";
+                          ports = [8080];
+                        }
+                      ];
+
+                      sourceAddresses = [(target |> getULA)];
+                    }
                     {
                       destinationAddresses =
                         (with fischlContainers.porti; [
