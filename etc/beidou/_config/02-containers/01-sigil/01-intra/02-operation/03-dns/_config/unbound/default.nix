@@ -236,7 +236,7 @@ in {
             SOA = {
               nameServer = "beidou.ns.porti.net.internal.";
               minimum = 86400;
-              serial = 2026113001;
+              serial = 2026121801;
               retry = 1800;
               expire = 604800;
               refresh = 3600;
@@ -253,11 +253,6 @@ in {
               mkMerge [
                 {
                   "beidou.ns" = {
-                    inherit AAAA;
-                  };
-                }
-                {
-                  "navidrome" = {
                     inherit AAAA;
                   };
                 }
