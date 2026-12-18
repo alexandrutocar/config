@@ -1,8 +1,8 @@
 # BACKUP
 # ------
 # Host part of persistence's backup submodule: one restic job per container
-# and target its entries copy to, ZFS snapshots taken
-# with the entries' units stopped, and the checks and 3-2-1 warnings. A job
+# and target its entries copy to, ZFS snapshots taken with the entries' units
+# stopped and mounted on the host, and the checks and 3-2-1 warnings. A job
 # fails when a path it reads is missing, as restic would skip it and back up
 # less. How a job reaches its server is left to a transport,
 # `./transports/<name>`.
@@ -119,6 +119,14 @@
           then persistence.hostPath "${cfg.settings.storage.${entry.store}.root}/.zfs/snapshot/${snapshot}" container.mid entry.path
           else entry.hostPath;
 
+        # The directory of each snapshot on the host, opened once by the
+        # snapshot unit.
+        snapshotDirs =
+          copies
+          |> filter ({entry, ...}: datasetOf entry != null)
+          |> map ({entry, ...}: "${cfg.settings.storage.${entry.store}.root}/.zfs/snapshot/${snapshot}")
+          |> unique;
+
         databases =
           copies
           |> concatMap ({
@@ -137,7 +145,7 @@
           (copies |> map ({entry, ...}: sourceOf entry) |> unique)
           ++ optional (databases != []) staging;
       in {
-        inherit account container credentials datasets job name paths reach serviceName snapshot staging transport units;
+        inherit account container credentials datasets job name paths reach serviceName snapshot snapshotDirs staging transport units;
 
         # A function: an attribute set given to a submodule option is
         # config only, and its `imports` would be taken for an option.
@@ -265,8 +273,9 @@ in {
             }))
           |> listToAttrs)
         # A snapshot of the job's datasets, taken with its entries' units
-        # stopped, and destroyed once the job no longer needs it. On a store
-        # without ZFS there is no snapshot, and nothing is stopped.
+        # stopped, mounted on the host, and destroyed once the job no longer
+        # needs it. On a store without ZFS there is no snapshot, and nothing
+        # is stopped.
         // (jobs
           |> filter (job: job.datasets != [])
           |> map (job: let
@@ -310,6 +319,13 @@ in {
                   fi
                 ''}
                 zfs snapshot ${escapeShellArgs snapshots}
+
+                # Mounted here, on the host: the job runs in a mount namespace
+                # of its own (PrivateTmp), where opening a snapshot first can
+                # fail, and its paths then look missing.
+                for dir in ${escapeShellArgs job.snapshotDirs}; do
+                  ls -A "$dir" >/dev/null
+                done
               '';
 
               preStop = destroy;
