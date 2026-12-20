@@ -33,8 +33,8 @@
 }: let
   inherit (lib.attrsets) mapAttrsToList;
   inherit (lib.debug) traceSeq;
-  inherit (lib.lists) optional;
-  inherit (lib.strings) concatLines concatMapStringsSep literalExpression;
+  inherit (lib.lists) filter optional toList;
+  inherit (lib.strings) concatLines concatMapStringsSep escapeShellArgs hasPrefix literalExpression removeSuffix;
   inherit (lib.trivial) boolToYesNo;
   inherit (lib) isAttrs isBool isList isInt isString;
 
@@ -68,6 +68,9 @@
     then (concatLines (["${indent}${n}:"] ++ (mapAttrsToList (toConf "${indent}  ") v)))
     else throw (traceSeq v "services.nsd.settings: unexpected type");
 
+  normalizeZone = removeSuffix ".";
+  zoneEntries = filter isAttrs (toList (cfg.settings.zone or []));
+
   # Explicit order, so keys, tls-auth and patterns always come before the
   # zones that reference them (nsd requires patterns to be defined first).
   sectionOrder = ["key" "tls-auth" "pattern" "zone" "remote-control" "verify" "dnstap"];
@@ -85,9 +88,14 @@
     ${confNoServer}
   '';
 
+  storeZones = filter (z: z ? name && z ? zonefile && isString z.zonefile && hasPrefix builtins.storeDir z.zonefile) zoneEntries;
+
   confFile = pkgs.runCommandLocal "nsd-checkconf" {} ''
     cp ${confFileUnchecked} nsd.conf
     ${finalPackage}/bin/nsd-checkconf nsd.conf
+
+    # Zone files that live in the store are checked at build time.
+    ${concatMapStringsSep "\n" (z: "${finalPackage}/bin/nsd-checkzone ${escapeShellArgs [(normalizeZone z.name) z.zonefile]}") storeZones}
 
     cp ${confFileUnchecked} $out
   '';
