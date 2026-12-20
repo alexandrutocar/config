@@ -214,17 +214,17 @@ in {
     mkIf cfg.enable {
       services.nsd.settings = {
         server = {
-          chroot = "${cfg.stateDir}";
-          username = "${cfg.user}";
+          chroot = mkDefault "${cfg.stateDir}";
+          username = mkDefault cfg.user;
 
           # Directory for 'zonefile:' files.
-          zonesdir = "${cfg.stateDir}";
+          zonesdir = mkDefault "${cfg.stateDir}";
 
           # List of dynamically added zones.
-          pidfile = "${cfg.pidFile}";
-          xfrdfile = "${cfg.stateDir}/var/xfrd.state";
-          xfrdir = "${cfg.stateDir}/tmp";
-          zonelistfile = "${cfg.stateDir}/var/zone.list";
+          pidfile = mkDefault "${cfg.pidFile}";
+          xfrdfile = mkDefault "${cfg.stateDir}/var/xfrd.state";
+          xfrdir = mkDefault "${cfg.stateDir}/tmp";
+          zonelistfile = mkDefault "${cfg.stateDir}/var/zone.list";
         };
 
         remote-control = {
