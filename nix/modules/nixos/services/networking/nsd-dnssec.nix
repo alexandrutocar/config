@@ -7,7 +7,7 @@
   cfg = config.services.nsd-dnssec;
   nsd = config.services.nsd;
 in let
-  inherit (lib.lists) all concatMap filter head optional unique;
+  inherit (lib.lists) all concatMap elemAt filter findFirstIndex head optional unique;
   inherit (lib.meta) getExe getExe';
   inherit (lib.strings) concatLines concatMapStringsSep escapeShellArgs hasPrefix hasInfix literalExpression removeSuffix splitString substring;
 
@@ -15,7 +15,7 @@ in let
 in {
   options = let
     inherit (lib.options) mkEnableOption mkOption mkPackageOption;
-    inherit (lib.types) addCheck attrsOf bool enum int listOf nullOr str submodule;
+    inherit (lib.types) addCheck attrsOf bool enum int listOf nullOr path str submodule;
   in {
     services = {
       nsd-dnssec = let
@@ -162,6 +162,29 @@ in {
                           type = str;
                           description = "Unsigned zone file, e.g. generated into the store.";
                         };
+                        ksk = mkOption {
+                          type = listOf (addCheck str (hasInfix "DNSKEY"));
+                          default = [];
+                          description = ''
+                            Offline KSK: the zone's trusted key-signing keys as
+                            DNSKEY records (flags 257), i.e. the keys the parent's
+                            DS records point to. Required with signed-keysets.
+                          '';
+                        };
+                        signed-keysets = mkOption {
+                          type = nullOr path;
+                          default = null;
+                          description = ''
+                            Offline KSK: the file written by `nsd-dnssec-ksk sign`
+                            in a key session. The KSK never comes to this host;
+                            the zone is signed with the ZSKs from `key`, and the
+                            DNSKEY set plus its KSK signature are taken from the
+                            bundle valid at signing time. Checked at build time
+                            against `ksk` and `key`. The signer logs a warning
+                            60 days before the last bundle expires and fails once
+                            none is valid.
+                          '';
+                        };
                         key = mkOption {
                           default = [];
                           description = ''
@@ -169,6 +192,7 @@ in {
                             private key (an ldns/BIND `.private` file) is secret
                             and comes from a credential; the public DNSKEY record
                             (the `.key` file's line) is not and is set here.
+                            With signed-keysets these are the ZSKs (flags 256).
                           '';
                           type = listOf (submodule {
                             options = {
@@ -184,6 +208,16 @@ in {
                               public = mkOption {
                                 type = addCheck str (hasInfix "DNSKEY");
                                 description = "The key's DNSKEY record, as in its `.key` file.";
+                              };
+                              sign-unpublished = mkOption {
+                                type = bool;
+                                default = false;
+                                description = ''
+                                  Offline KSK only: sign with this ZSK even while
+                                  the current signed keyset does not publish it.
+                                  Used for the first and last step of an
+                                  algorithm rollover (RFC 6781, section 4.1.4).
+                                '';
                               };
                             };
                           });
@@ -205,6 +239,8 @@ in {
       normalizeZone = removeSuffix ".";
 
       credName = ref: ref.cred or "nsd-dnssec-${substring 0 12 (builtins.hashString "sha256" ref.file)}";
+
+      offline = z: z.signed-keysets != null;
 
       # Per-zone value, falling back to the global default in settings.
       get = z: n:
@@ -247,6 +283,38 @@ in {
               message = "services.nsd-dnssec: zone ${z.name} needs an absolute zonefile.";
             })
             cfg.settings.zone
+            ++ concatMap (z: let
+              # ────────────────────────────────────────────────────────────────────────
+              # NOTE: Field after DNSKEY in a record, i.e. its flags (256 ZSK, 257 KSK).
+              # ────────────────────────────────────────────────────────────────────────
+              dnskeyFlags = record: let
+                words = filter (w: builtins.isString w && w != "") (builtins.split "[[:space:]]+" record);
+                i = findFirstIndex (w: w == "DNSKEY") null words;
+              in
+                if i == null
+                then null
+                else elemAt words (i + 1);
+
+              prefix = "services.nsd-dnssec: zone ${z.name} uses signed-keysets";
+            in [
+              {
+                assertion = z.ksk != [] && all (k: dnskeyFlags k == "257") z.ksk;
+                message = "${prefix} and needs its KSK DNSKEY records (flags 257) in ksk.";
+              }
+              {
+                assertion = z.key != [] && all (k: dnskeyFlags k.public == "256") z.key;
+                message = "${prefix} and needs its ZSKs (flags 256) as credentials in key.";
+              }
+              {
+                assertion = !(get z "cds") && !(get z "zonemd");
+                message = "${prefix}; cds and zonemd are not supported with an offline KSK (CDS must be signed by the KSK, ZONEMD would cover the replaced signature).";
+              }
+            ]) (filter offline cfg.settings.zone)
+            ++ map (z: {
+              assertion = offline z || !(lib.any (k: k.sign-unpublished) z.key);
+              message = "services.nsd-dnssec: zone ${z.name} sets sign-unpublished, which only applies with signed-keysets.";
+            })
+            cfg.settings.zone
             ++ map (z: {
               assertion = get z "signature-validity" >= 7;
               message = "services.nsd-dnssec: signature-validity of ${z.name} should be at least 7 days, so a few failed re-sign runs do not take the zone down.";
@@ -284,15 +352,25 @@ in {
                   RemainAfterExit = true;
                   ExecStart = let
                     signer = let
-                      # Unsigned zones from the store are checked when the signer is built.
+                      trustAnchors = z: pkgs.writeText "${normalizeZone z.name}-ksk" (concatLines z.ksk);
+
+                      # Unsigned zones from the store are checked when the signer is built, and
+                      # signed keysets against the configured KSKs and ZSKs.
                       checkedInputs = pkgs.runCommandLocal "nsd-dnssec-inputs" {} ''
                         ${concatMapStringsSep "\n" (z: "${checkzone} ${escapeShellArgs [(normalizeZone z.name) z.zonefile]}") (filter (z: hasPrefix builtins.storeDir z.zonefile) cfg.settings.zone)}
+                        ${concatMapStringsSep "\n" (z:
+                          "${getExe pkgs.nsd-dnssec-ksk} verify "
+                          + escapeShellArgs (["--zone" (normalizeZone z.name)]
+                            ++ concatMap (k: ["--ksk" k]) z.ksk
+                            ++ concatMap (k: ["--zsk" k.public]) z.key
+                            ++ ["${z.signed-keysets}"]))
+                        (filter offline cfg.settings.zone)}
                         touch $out
                       '';
                     in
                       pkgs.writeShellApplication {
                         name = "nsd-dnssec-sign";
-                        runtimeInputs = with pkgs; [coreutils gawk util-linux] ++ [cfg.package];
+                        runtimeInputs = with pkgs; [nsd-dnssec-ksk coreutils gawk util-linux] ++ [cfg.package];
                         text = ''
                           # Inputs checked at build time: ${checkedInputs}
                           state=''${STATE_DIRECTORY:?run this through nsd-dnssec.service}
@@ -310,18 +388,20 @@ in {
 
                           # usage: sign_zone <file name> <zone> <unsigned file> <keys dir> <algorithm>
                           #          <validity days> <nsec3> <zonemd> <cds> <generate>
-                          #          [<credential> <public DNSKEY>]...
+                          #          <signed keysets or ""> <trusted KSKs or "">
+                          #          [<credential> <public DNSKEY> <sign unpublished>]...
                           sign_zone() {
                             local name=$1 zone=$2 src=$3 keydir=$4 alg=$5 validity=$6 nsec3=$7 zonemd=$8 cds=$9 generate=''${10}
-                            shift 10
-                            local out="$zonesdir/$name.zone" keys=() privs k i=0
+                            local skr=''${11} anchors=''${12}
+                            shift 12
+                            local out="$zonesdir/$name.zone" keys=() unpublished=() privs k i=0
                             local src_serial cur_serial=0 new_serial
 
                             if (( $# > 0 )); then
                               # Keys from credentials; the public DNSKEY comes from the config,
                               # since ldns would otherwise derive a ZSK (flags 256) from the
                               # private key alone.
-                              while (( $# >= 2 )); do
+                              while (( $# >= 3 )); do
                                 k="''${CREDENTIALS_DIRECTORY:-/nonexistent}/$1"
                                 if [[ ! -r $k ]]; then
                                   echo "<3>$zone: credential '$1' is not available to nsd-dnssec.service" >&2
@@ -330,8 +410,9 @@ in {
                                 (umask 077 && cp "$k" "$work/$zone.key$i.private")
                                 printf '%s\n' "$2" > "$work/$zone.key$i.key"
                                 keys+=("$work/$zone.key$i")
+                                if [[ $3 == 1 ]]; then unpublished+=("$work/$zone.key$i"); fi
                                 i=$((i + 1))
-                                shift 2
+                                shift 3
                               done
                             else
                               keydir=''${keydir//%s/$zone}
@@ -347,6 +428,32 @@ in {
                                 for k in "''${privs[@]}"; do ldns-key2ds -n -2 "''${k%.private}.key"; done
                               fi
                               for k in "''${privs[@]}"; do keys+=("''${k%.private}"); done
+                            fi
+
+                            # Offline KSK: take the DNSKEY set and its KSK signatures from the
+                            # keyset bundle valid now. Sign with the ZSKs it publishes, plus those
+                            # marked sign-unpublished (algorithm rollover), and require a
+                            # published ZSK for every algorithm in the DNSKEY set.
+                            if [[ -n $skr ]]; then
+                              local published usable=() covered="" rdata alg
+                              nsd-dnssec-ksk current --zone "$zone" "$skr" > "$work/$zone.bundle"
+                              published=$(ldns-read-zone "$work/$zone.bundle" | awk '$4 == "DNSKEY" { print $5, $6, $7, $8 }')
+                              for k in "''${keys[@]}"; do
+                                rdata=$(ldns-read-zone "$k.key" | awk '$4 == "DNSKEY" { print $5, $6, $7, $8 }')
+                                if grep -qxF "$rdata" <<< "$published"; then
+                                  usable+=("$k")
+                                  covered+=" $(cut -d' ' -f3 <<< "$rdata")"
+                                elif [[ " ''${unpublished[*]} " == *" $k "* ]]; then
+                                  usable+=("$k")
+                                fi
+                              done
+                              while read -r alg; do
+                                if [[ " $covered " != *" $alg "* ]]; then
+                                  echo "<3>$zone: the signed keyset publishes algorithm $alg, but no configured ZSK of it" >&2
+                                  return 1
+                                fi
+                              done < <(cut -d' ' -f3 <<< "$published" | sort -u)
+                              keys=("''${usable[@]}")
                             fi
 
                             # The configured file may rely on the zone name as implicit origin.
@@ -365,6 +472,10 @@ in {
                             fi
                             ldns-read-zone -S "$new_serial" "$work/$zone.src" > "$work/$zone.unsigned"
 
+                            if [[ -n $skr ]]; then
+                              awk '$4 == "DNSKEY"' "$work/$zone.bundle" >> "$work/$zone.unsigned"
+                            fi
+
                             # RFC 7344/8078: let the parent pick up DS changes automatically.
                             if [[ $cds == 1 ]]; then
                               for k in "''${keys[@]}"; do
@@ -381,7 +492,18 @@ in {
                             if [[ $zonemd == 1 ]]; then args+=(-z simple:sha384); fi
 
                             ldns-signzone "''${args[@]}" "$work/$zone.unsigned" "''${keys[@]}"
-                            ldns-verify-zone "$work/$zone.signed" >/dev/null
+                                  
+                            if [[ -n $skr ]]; then
+                              # Publish exactly the bundle's DNSKEY set with its KSK signatures:
+                              # ldns adds the DNSKEYs of unpublished ZSKs and signs the set with
+                              # the ZSKs. Then validate from the KSKs as trust anchors.
+                              awk '$4 != "DNSKEY" && !($4 == "RRSIG" && $5 == "DNSKEY")' "$work/$zone.signed" > "$work/$zone.spliced"
+                              cat "$work/$zone.bundle" >> "$work/$zone.spliced"
+                              mv "$work/$zone.spliced" "$work/$zone.signed"
+                              ldns-verify-zone -k "$anchors" "$work/$zone.signed" >/dev/null
+                            else
+                              ldns-verify-zone "$work/$zone.signed" >/dev/null
+                            fi
                             ${checkzone} "$zone" "$work/$zone.signed" >/dev/null
 
                             cp "$work/$zone.signed" "$out.new"
@@ -402,8 +524,18 @@ in {
                                 (flag (get z "zonemd"))
                                 (flag (get z "cds"))
                                 (flag (get z "generate-keys"))
+                                (
+                                  if offline z
+                                  then "${z.signed-keysets}"
+                                  else ""
+                                )
+                                (
+                                  if offline z
+                                  then "${trustAnchors z}"
+                                  else ""
+                                )
                               ]
-                              ++ concatMap (k: [(credName k.private) k.public]) z.key))
+                              ++ concatMap (k: [(credName k.private) k.public (flag k.sign-unpublished)]) z.key))
                           cfg.settings.zone)}
                         '';
                       };
