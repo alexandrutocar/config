@@ -104,6 +104,8 @@
     ratelimit = true;
     zoneStats = true;
   };
+
+  chrootValue = cfg.settings.server.chroot or "";
 in {
   # Disabled the upstream module,
   # This is a simplified rewrite.
@@ -208,7 +210,8 @@ in {
     mkIf cfg.enable {
       services.nsd.settings = {
         server = {
-          chroot = mkDefault "${cfg.stateDir}";
+          # The systemd sandbox below replaces NSD's own chroot.
+          chroot = mkDefault "";
           username = mkDefault cfg.user;
 
           # Directory for 'zonefile:' files.
@@ -264,6 +267,39 @@ in {
           KillMode = "mixed";
           Restart = "always";
           RestartSec = "4s";
+
+          # NSD starts as root to bind port 53, then drops to `username`.
+          CapabilityBoundingSet =
+            [
+              "CAP_NET_BIND_SERVICE"
+              "CAP_SETUID"
+              "CAP_SETGID"
+              "CAP_CHOWN"
+              "CAP_DAC_OVERRIDE"
+              "CAP_FOWNER"
+            ]
+            ++ optional (chrootValue != "") "CAP_SYS_CHROOT";
+          NoNewPrivileges = true;
+          ProtectSystem = "strict";
+          ReadWritePaths = [cfg.stateDir];
+          ProtectHome = true;
+          PrivateTmp = true;
+          PrivateDevices = true;
+          ProtectKernelTunables = true;
+          ProtectKernelModules = true;
+          ProtectKernelLogs = true;
+          ProtectControlGroups = true;
+          ProtectClock = true;
+          ProtectHostname = true;
+          RestrictAddressFamilies = ["AF_INET" "AF_INET6" "AF_UNIX" "AF_NETLINK"];
+          RestrictNamespaces = true;
+          RestrictRealtime = true;
+          RestrictSUIDSGID = true;
+          LockPersonality = true;
+          MemoryDenyWriteExecute = true;
+          SystemCallArchitectures = "native";
+          # chroot(2) is not part of @system-service (see NSD's contrib unit).
+          SystemCallFilter = ["@system-service"] ++ optional (chrootValue != "") "chroot";
         };
 
         preStart = ''
