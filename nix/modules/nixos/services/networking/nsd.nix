@@ -264,9 +264,9 @@ in {
           rm -Rf "${cfg.stateDir}/private/"
           rm -Rf "${cfg.stateDir}/tmp/"
 
-          install -dm 0700 -o "${cfg.user}" -g "${cfg.user}" "${cfg.stateDir}/private"
-          install -dm 0700 -o "${cfg.user}" -g "${cfg.user}" "${cfg.stateDir}/tmp"
-          install -dm 0700 -o "${cfg.user}" -g "${cfg.user}" "${cfg.stateDir}/var"
+          install -dm 0700 -o "${cfg.user}" -g "${cfg.group}" "${cfg.stateDir}/private"
+          install -dm 0700 -o "${cfg.user}" -g "${cfg.group}" "${cfg.stateDir}/tmp"
+          install -dm 0700 -o "${cfg.user}" -g "${cfg.group}" "${cfg.stateDir}/var"
         '';
       };
     };
