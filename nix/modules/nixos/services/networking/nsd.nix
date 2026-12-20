@@ -231,7 +231,8 @@ in {
 
         remote-control = {
           control-enable = mkDefault false;
-          control-interface = mkDefault (["127.0.0.1"] ++ (optional config.networking.enableIPv6 "::1"));
+          # A unix socket needs no TLS keys (nsd-control-setup) at all.
+          control-interface = mkDefault "/run/nsd/nsd.ctl";
         };
       };
 
@@ -269,6 +270,9 @@ in {
           KillMode = "mixed";
           Restart = "always";
           RestartSec = "4s";
+
+          RuntimeDirectory = "nsd";
+          RuntimeDirectoryMode = "0750";
 
           # NSD starts as root to bind port 53, then drops to `username`.
           CapabilityBoundingSet =
