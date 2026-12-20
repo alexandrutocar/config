@@ -222,6 +222,8 @@ in {
           xfrdfile = mkDefault "${cfg.stateDir}/var/xfrd.state";
           xfrdir = mkDefault "${cfg.stateDir}/tmp";
           zonelistfile = mkDefault "${cfg.stateDir}/var/zone.list";
+          # The compiled-in default points into the read-only Nix store.
+          cookie-secret-file = mkDefault "${cfg.stateDir}/var/cookiesecrets.txt";
 
           # stderr and syslog both end up in the journal; log once.
           log-only-syslog = mkDefault true;
