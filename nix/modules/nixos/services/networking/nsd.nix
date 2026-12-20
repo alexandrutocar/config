@@ -132,12 +132,6 @@ in {
         description = "Group under which NSD runs.";
       };
 
-      pidFile = mkOption {
-        type = str;
-        default = "${cfg.stateDir}/var/nsd.pid";
-        description = "Process file with  which NSD runs.";
-      };
-
       stateDir = mkOption {
         type = path;
         default = "/var/lib/nsd";
@@ -220,11 +214,14 @@ in {
           # Directory for 'zonefile:' files.
           zonesdir = mkDefault "${cfg.stateDir}";
 
-          # List of dynamically added zones.
-          pidfile = mkDefault "${cfg.pidFile}";
+          # systemd tracks the process; no pidfile needed (as upstream's unit).
+          pidfile = mkDefault "";
           xfrdfile = mkDefault "${cfg.stateDir}/var/xfrd.state";
           xfrdir = mkDefault "${cfg.stateDir}/tmp";
           zonelistfile = mkDefault "${cfg.stateDir}/var/zone.list";
+
+          # stderr and syslog both end up in the journal; log once.
+          log-only-syslog = mkDefault true;
         };
 
         remote-control = {
@@ -251,15 +248,20 @@ in {
       systemd.services.nsd = {
         description = "NSD authoritative only domain name service";
 
-        after = ["network.target"];
+        after = ["network-online.target"];
+        wants = ["network-online.target"];
         wantedBy = ["multi-user.target"];
 
         startLimitBurst = 4;
         startLimitIntervalSec = 5 * 60; # 5 mins
         serviceConfig = {
+          # Built with --enable-systemd; readiness comes from the xfrd child.
+          Type = "notify";
+          NotifyAccess = "all";
           ExecStart = "${finalPackage}/sbin/nsd -d -c ${confFile}";
-          StandardError = "null";
-          PIDFile = cfg.pidFile;
+          # SIGHUP re-reads changed zone files.
+          ExecReload = "${pkgs.coreutils}/bin/kill -HUP $MAINPID";
+          KillMode = "mixed";
           Restart = "always";
           RestartSec = "4s";
         };
