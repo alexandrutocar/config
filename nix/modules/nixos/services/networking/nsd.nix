@@ -39,6 +39,17 @@
 
   cfg = config.services.nsd;
 
+  # A string without whitespace is quoted (so "" and paths stay valid).
+  # A string *with* whitespace is written verbatim, because nsd.conf splits
+  # values into tokens: `provide-xfr: 192.0.2.1 NOKEY` is two tokens, and
+  # quoting the whole value makes it one, which nsd-checkconf rejects.
+  # For a single value that contains spaces, write the quotes yourself:
+  #   identity = ''"my name server"'';
+  toValue = v:
+    if builtins.match ".*[[:space:]].*" v != null
+    then v
+    else ''"${v}"'';
+
   toOption = indent: n: v: "${indent}${toString n}: ${v}";
 
   toConf = indent: n: v:
@@ -49,7 +60,7 @@
     else if isBool v
     then (toOption indent n (boolToYesNo v))
     else if isString v
-    then (toOption indent n ''"${v}"'')
+    then (toOption indent n (toValue v))
     else if isList v
     then (concatMapStringsSep "\n" (toConf indent n) v)
     else if isAttrs v
@@ -176,6 +187,8 @@ in {
             zone = [{
               name = "ueuie.dev";
               zonefile = "/var/lib/nsd/zones/%s.zone";
+              # whitespace-separated values are written unquoted:
+              provide-xfr = [ "192.0.2.2 NOKEY" ];
             }];
             remote-control.control-enable = true;
           };
@@ -183,7 +196,8 @@ in {
         description = ''
           Declarative NSD configuration
           See the {manpage}`nsd.conf(5)` manpage for a list of
-          available options.
+          available options. Strings containing whitespace are written
+          verbatim (multi-token values such as ACLs), all others quoted.
         '';
       };
     };
