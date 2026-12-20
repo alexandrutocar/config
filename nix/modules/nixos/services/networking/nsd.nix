@@ -74,26 +74,18 @@
     mapAttrsToList (toConf "  ") cfg.settings.server
   );
 
-  confFileUnchecked = pkgs.writeText "cfg.conf" ''
+  confFileUnchecked = pkgs.writeText "nsd.conf" ''
     server:
     ${confServer}
     ${confNoServer}
   '';
 
-  confFile =
-    pkgs.runCommandLocal "nsd-checkconf" {}
-    ''
-      cp ${confFileUnchecked} nsd.conf
+  confFile = pkgs.runCommandLocal "nsd-checkconf" {} ''
+    cp ${confFileUnchecked} nsd.conf
+    ${finalPackage}/bin/nsd-checkconf nsd.conf
 
-      # fake stateDir which is not accessible in the sandbox
-      mkdir -p $PWD/state
-      sed -i nsd.conf \
-        -e '/auto-trust-anchor-file/d' \
-        -e "s|${cfg.stateDir}|$PWD/state|"
-      ${cfg.package}/bin/nsd-checkconf nsd.conf
-
-      cp ${confFileUnchecked} $out
-    '';
+    cp ${confFileUnchecked} $out
+  '';
 
   finalPackage = cfg.package.override {
     ratelimit = true;
