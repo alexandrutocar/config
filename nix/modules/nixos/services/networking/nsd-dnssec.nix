@@ -460,6 +460,27 @@ in {
               };
             };
           };
+
+          environment = {
+            systemPackages = let
+              # Prints the DS (and the DNSKEY it derives from) of every key-signing key
+              # published in a signed zone, for submission at the registrar.
+              dsHelper = pkgs.writeShellApplication {
+                name = "nsd-dnssec-ds";
+                runtimeInputs = with pkgs; [coreutils gawk] ++ [cfg.package];
+                text = ''
+                  name=''${1:?usage: nsd-dnssec-ds <zone name as in settings.zone>}
+                  tmp=$(mktemp -d)
+                  trap 'rm -rf "$tmp"' EXIT
+                  ldns-read-zone -E DNSKEY ${escapeShellArgs [cfg.settings.zonesdir]}/"$name.zone" | awk '$5 == 257' | while IFS= read -r rr; do
+                    printf '%s\n' "$rr" > "$tmp/key"
+                    printf '%s\n' "$rr"
+                    ldns-key2ds -n -2 "$tmp/key"
+                  done
+                '';
+              };
+            in [dsHelper];
+          };
         }
         {
           # ────────────────────────────────────────────────────────────────────────
