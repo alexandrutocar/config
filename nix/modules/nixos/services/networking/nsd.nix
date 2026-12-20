@@ -33,6 +33,7 @@
 }: let
   inherit (lib.attrsets) mapAttrsToList;
   inherit (lib.debug) traceSeq;
+  inherit (lib.lists) optional;
   inherit (lib.strings) concatLines concatMapStringsSep literalExpression;
   inherit (lib.trivial) boolToYesNo;
   inherit (lib) isAttrs isBool isList isInt isString;
@@ -67,9 +68,13 @@
     then (concatLines (["${indent}${n}:"] ++ (mapAttrsToList (toConf "${indent}  ") v)))
     else throw (traceSeq v "services.nsd.settings: unexpected type");
 
-  confNoServer = concatLines (
-    (mapAttrsToList (toConf "") (removeAttrs cfg.settings ["server"])) ++ [""]
-  );
+  # Explicit order, so keys, tls-auth and patterns always come before the
+  # zones that reference them (nsd requires patterns to be defined first).
+  sectionOrder = ["key" "tls-auth" "pattern" "zone" "remote-control" "verify" "dnstap"];
+  otherSections = builtins.attrNames (removeAttrs cfg.settings (["server"] ++ sectionOrder));
+  renderSection = n: optional (cfg.settings ? ${n}) (toConf "" n cfg.settings.${n});
+
+  confNoServer = concatLines (lib.concatMap renderSection (sectionOrder ++ otherSections));
   confServer = concatLines (
     mapAttrsToList (toConf "  ") cfg.settings.server
   );
@@ -197,7 +202,6 @@ in {
 
   config = let
     inherit (lib.modules) mkDefault mkIf;
-    inherit (lib.lists) optional;
   in
     mkIf cfg.enable {
       services.nsd.settings = {
