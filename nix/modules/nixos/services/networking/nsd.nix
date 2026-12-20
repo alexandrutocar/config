@@ -33,8 +33,8 @@
 }: let
   inherit (lib.attrsets) mapAttrsToList;
   inherit (lib.debug) traceSeq;
-  inherit (lib.lists) filter optional toList;
-  inherit (lib.strings) concatLines concatMapStringsSep escapeShellArgs hasPrefix literalExpression removeSuffix;
+  inherit (lib.lists) concatMap filter optional toList unique;
+  inherit (lib.strings) concatLines concatMapStringsSep escapeShellArgs hasPrefix literalExpression optionalString removeSuffix substring;
   inherit (lib.trivial) boolToYesNo;
   inherit (lib) isAttrs isBool isList isInt isString;
 
@@ -51,10 +51,94 @@
     then v
     else ''"${v}"'';
 
+  # ── Secrets ───────────────────────────────────────────────────────────
+  #
+  # Any value may be a reference to a systemd credential instead:
+  #   { cred = "name"; }      credential provided on systemd.services.nsd
+  #   { file = "/path"; }     loaded by this module with LoadCredential
+  # By default the secret's content becomes the value: nsd.conf `include:`s
+  # a file that preStart writes from the credential, so the secret never
+  # reaches the store. With `read = false;` the value is the credential's
+  # path instead (for options that take a file, e.g. tls-service-key).
+  isSecretRef = v: isAttrs v && (v ? cred || v ? file);
+  secretRefType =
+    lib.types.addCheck (lib.types.attrsOf (lib.types.either lib.types.str lib.types.bool)) (v:
+      (v ? cred != v ? file)
+      && builtins.all (n: builtins.elem n ["cred" "file" "read"]) (builtins.attrNames v)
+      && (v ? file -> (isString v.file && hasPrefix "/" v.file && !hasPrefix builtins.storeDir v.file)))
+    // {description = "secret reference ({ cred = <credential>; } or { file = <absolute path outside the store>; }, optionally with read = false)";};
+
+  credentialsDir = "/run/credentials/nsd.service";
+  secretsDir = "/run/nsd/credentials";
+  credName = ref: ref.cred or "nsd-${substring 0 12 (builtins.hashString "sha256" ref.file)}";
+  readsSecret = ref: ref.read or true;
+  secretInclude = n: ref: "${secretsDir}/${n}-${credName ref}.conf";
+
+  collectSecrets = n: v:
+    if isSecretRef v
+    then [
+      {
+        option = n;
+        ref = v;
+      }
+    ]
+    else if isList v
+    then concatMap (collectSecrets n) v
+    else if isAttrs v
+    then lib.concatLists (mapAttrsToList collectSecrets v)
+    else [];
+  secrets = unique (collectSecrets "" cfg.settings);
+  readSecrets = filter (s: readsSecret s.ref) secrets;
+
+  # Valid stand-ins for the build-time nsd-checkconf run.
+  placeholderFor = option:
+    {
+      secret = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+      cookie-secret = "00000000000000000000000000000000";
+      cookie-staging-secret = "00000000000000000000000000000000";
+    }
+    .${
+      option
+    }
+    or "placeholder";
+
+  loadSecrets = pkgs.writeShellApplication {
+    name = "nsd-load-secrets";
+    runtimeInputs = [pkgs.coreutils];
+    text = ''
+      # usage: nsd-load-secrets <option> <credential> <output> ...
+      install -dm 0700 -o ${escapeShellArgs [cfg.user "-g" cfg.group secretsDir]}
+      while (( $# >= 3 )); do
+        option=$1 cred=$2 out=$3
+        shift 3
+        src="''${CREDENTIALS_DIRECTORY:-/nonexistent}/$cred"
+        if [[ ! -r $src ]]; then
+          echo "nsd: credential '$cred' (for $option) is not available to nsd.service" >&2
+          exit 1
+        fi
+        value=$(< "$src")
+        if [[ $value == *[\"$'\n']* ]]; then
+          echo "nsd: credential '$cred' must be a single line without double quotes" >&2
+          exit 1
+        fi
+        (umask 077 && printf '%s: "%s"\n' "$option" "$value" > "$out")
+        chown ${escapeShellArgs ["${cfg.user}:${cfg.group}"]} "$out"
+        chmod 0400 "$out"
+      done
+    '';
+  };
+
   toOption = indent: n: v: "${indent}${toString n}: ${v}";
 
   toConf = indent: n: v:
-    if builtins.isFloat v
+    if isSecretRef v
+    then
+      (
+        if readsSecret v
+        then toOption indent "include" (toValue (secretInclude n v))
+        else toOption indent n (toValue "${credentialsDir}/${credName v}")
+      )
+    else if builtins.isFloat v
     then (toOption indent n (builtins.toJSON v))
     else if isInt v
     then (toOption indent n (toString v))
@@ -92,6 +176,12 @@
 
   confFile = pkgs.runCommandLocal "nsd-checkconf" {} ''
     cp ${confFileUnchecked} nsd.conf
+    chmod u+w nsd.conf
+
+    # Secrets are included from files that only exist at runtime.
+    mkdir secrets
+    ${concatMapStringsSep "\n" (x: "printf '%s: \"%s\"\\n' ${escapeShellArgs [x.option (placeholderFor x.option)]} > secrets/${baseNameOf (secretInclude x.option x.ref)}") readSecrets}
+    sed -i "s|${secretsDir}/|$PWD/secrets/|" nsd.conf
     ${finalPackage}/bin/nsd-checkconf nsd.conf
 
     # Zone files that live in the store are checked at build time.
@@ -149,6 +239,7 @@ in {
               str
               bool
               float
+              secretRefType
             ];
             validSettingsTypes = oneOf [
               validSettingsPrimitiveTypes
@@ -168,7 +259,7 @@ in {
                 nsd.conf configuration type. The format consist of an attribute
                 set of settings. Each settings can be either one value, a list of
                 values or an attribute set. The allowed values are integers,
-                strings, booleans or floats.
+                strings, booleans, floats or secret references.
               '';
             };
 
@@ -189,7 +280,12 @@ in {
               name = "ueuie.dev";
               zonefile = "/var/lib/nsd/zones/%s.zone";
               # whitespace-separated values are written unquoted:
-              provide-xfr = [ "192.0.2.2 NOKEY" ];
+              provide-xfr = [ "192.0.2.2 vega-dara." ];
+            }];
+            key = [{
+              name = "vega-dara.";
+              algorithm = "hmac-sha256";
+              secret.cred = "tsig-vega-dara";
             }];
             remote-control.control-enable = true;
           };
@@ -199,6 +295,13 @@ in {
           See the {manpage}`nsd.conf(5)` manpage for a list of
           available options. Strings containing whitespace are written
           verbatim (multi-token values such as ACLs), all others quoted.
+
+          Secret values are given as systemd credentials instead of
+          literals: `{ cred = "name"; }` expects the credential on
+          `systemd.services.nsd` (e.g. via SetCredentialEncrypted),
+          `{ file = "/path"; }` loads it with LoadCredential. The content is
+          pulled in at runtime and never stored in the Nix store; add
+          `read = false;` to use the credential's path as the value.
         '';
       };
     };
@@ -208,6 +311,13 @@ in {
     inherit (lib.modules) mkDefault mkIf;
   in
     mkIf cfg.enable {
+      assertions = [
+        {
+          assertion = chrootValue == "" || secrets == [];
+          message = "services.nsd: secrets are read from /run, outside the chroot; leave settings.server.chroot empty (the systemd sandbox replaces it).";
+        }
+      ];
+
       services.nsd.settings = {
         server = {
           # The systemd sandbox below replaces NSD's own chroot.
@@ -273,6 +383,7 @@ in {
 
           RuntimeDirectory = "nsd";
           RuntimeDirectoryMode = "0750";
+          LoadCredential = map (x: "${credName x.ref}:${x.ref.file}") (lib.unique (filter (x: x.ref ? file) secrets));
 
           # NSD starts as root to bind port 53, then drops to `username`.
           CapabilityBoundingSet =
@@ -308,14 +419,16 @@ in {
           SystemCallFilter = ["@system-service"] ++ optional (chrootValue != "") "chroot";
         };
 
-        preStart = ''
-          rm -Rf "${cfg.stateDir}/private/"
-          rm -Rf "${cfg.stateDir}/tmp/"
+        preStart =
+          ''
+            rm -Rf "${cfg.stateDir}/tmp/"
 
-          install -dm 0700 -o "${cfg.user}" -g "${cfg.group}" "${cfg.stateDir}/private"
-          install -dm 0700 -o "${cfg.user}" -g "${cfg.group}" "${cfg.stateDir}/tmp"
-          install -dm 0700 -o "${cfg.user}" -g "${cfg.group}" "${cfg.stateDir}/var"
-        '';
+            install -dm 0700 -o "${cfg.user}" -g "${cfg.group}" "${cfg.stateDir}/tmp"
+            install -dm 0700 -o "${cfg.user}" -g "${cfg.group}" "${cfg.stateDir}/var"
+          ''
+          + optionalString (readSecrets != []) ''
+            ${loadSecrets}/bin/nsd-load-secrets ${escapeShellArgs (concatMap (x: [x.option (credName x.ref) (secretInclude x.option x.ref)]) readSecrets)}
+          '';
       };
     };
 }
