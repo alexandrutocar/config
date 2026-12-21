@@ -492,7 +492,7 @@ in {
                             if [[ $zonemd == 1 ]]; then args+=(-z simple:sha384); fi
 
                             ldns-signzone "''${args[@]}" "$work/$zone.unsigned" "''${keys[@]}"
-                                  
+
                             if [[ -n $skr ]]; then
                               # Publish exactly the bundle's DNSKEY set with its KSK signatures:
                               # ldns adds the DNSKEYs of unpublished ZSKs and signs the set with
@@ -644,4 +644,9 @@ in {
           };
         }
       ]);
+
+  meta = {
+    doc = ./nsd-dnssec.md;
+    maintainers = with lib.maintainers; [alexandrutocar];
+  };
 }
