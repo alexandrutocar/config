@@ -175,7 +175,7 @@ in {
     ]);
 
   meta = {
-    doc = ./05-samba.md;
+    doc = ./samba.md;
     maintainers = with lib.maintainers; [alexandrutocar];
   };
 }
