@@ -30,11 +30,11 @@
         "rust-overlay": []
       },
       "locked": {
-        "lastModified": 1797789313,
-        "narHash": "sha256-fF2sBDn9twosvV3O+x+3DPx2D8o2iIx3dL3NMfWnMMA=",
+        "lastModified": 1798168838,
+        "narHash": "sha256-lgRN3MG42RfWIN8n/NxI+rARKRWqgic3OIu213CmaJA=",
         "owner": "cachix",
         "repo": "devenv",
-        "rev": "16e9fae1ebbb34c5a8d5a80722a89ad012d45ce5",
+        "rev": "2653c61e7f4e8075956c8f01af3bb7ccb76d61e7",
         "type": "github"
       },
       "original": {
@@ -186,11 +186,11 @@
     },
     "nixos-unstable-small": {
       "locked": {
-        "lastModified": 1798068300,
-        "narHash": "sha256-gQyrbvlxBSmtljjImLfVQ4Lwve2byQSWufjuZJlOPIM=",
+        "lastModified": 1798086939,
+        "narHash": "sha256-Mc6ANAQnCVw3upnHWRe4lQ5E3GE7q3Y3ANIU4fvZTJ0=",
         "owner": "nixos",
         "repo": "nixpkgs",
-        "rev": "4365aeb21ac258ef204a20bb47ad3c797ffdca85",
+        "rev": "6303457f2fb12eb269851596f8f82b0a5997de1d",
         "type": "github"
       },
       "original": {
