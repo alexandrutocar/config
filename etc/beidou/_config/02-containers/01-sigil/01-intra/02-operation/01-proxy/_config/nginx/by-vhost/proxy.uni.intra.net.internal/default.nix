@@ -98,7 +98,7 @@ in {
           ];
 
           locations = {
-            "/proxy.pac" = let
+            "= /proxy.pac" = let
               pac = pkgs.writeText "proxy.pac" ''
                 function FindProxyForURL(url, host) {
                   if (dnsDomainIs(host, ".uni-bonn.de") || host === "altklausuren.fachschaft.info") return "HTTPS ${serverName}:8443";

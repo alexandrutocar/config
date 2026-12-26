@@ -50,7 +50,7 @@ in {
       ];
 
       locations = {
-        "/.well-known/apple-device-configuration/porti.net.mobileconfig" = let
+        "= /.well-known/apple-device-configuration/porti.net.mobileconfig" = let
           inherit (lib.generators) mkPlistData;
           mobileConfig = pkgs.formats.plist {};
         in let

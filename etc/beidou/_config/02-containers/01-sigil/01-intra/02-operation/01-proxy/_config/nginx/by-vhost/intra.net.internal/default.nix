@@ -39,15 +39,16 @@ in {
 
   services.nginx.virtualHosts = {
     "_" = {
-      inherit kTLS onlySSL sslCertificate sslCertificateKey;
+      inherit kTLS sslCertificate sslCertificateKey;
 
       default = true;
+
+      rejectSSL = true;
 
       extraConfig = ''
         access_log /var/log/nginx/_.access.log analytics;
         error_log /var/log/nginx/_.error.log;
-        ssl_reject_handshake on;
-        return 444;
+        return 421;
       '';
 
       listen = [
@@ -81,7 +82,7 @@ in {
           in
             url.mkOrigin "http" (target |> getULA) 8080;
         };
-        "/.well-known/apple-device-configuration/intra.net.mobileconfig" = let
+        "= /.well-known/apple-device-configuration/intra.net.mobileconfig" = let
           inherit (lib.generators) mkPlistData;
           mobileConfig = pkgs.formats.plist {};
         in let
