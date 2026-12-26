@@ -135,7 +135,7 @@ in {
             SOA = {
               nameServer = "beidou.ns.intra.net.internal.";
               minimum = 86400;
-              serial = 2026112001;
+              serial = 2026122601;
               retry = 1800;
               expire = 604800;
               refresh = 3600;
@@ -166,9 +166,6 @@ in {
                     inherit AAAA;
                   };
                   "proxy.uni" = {
-                    inherit AAAA;
-                  };
-                  "workflows" = {
                     inherit AAAA;
                   };
                 }

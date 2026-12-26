@@ -35,10 +35,6 @@
             name = "proxy.uni.intra.net.internal";
             path = ./certs/server/intra.net.internal/proxy.uni.intra.net.internal.pem;
           }
-          {
-            name = "workflows.intra.net.internal";
-            path = ./certs/server/intra.net.internal/workflows.intra.net.internal.pem;
-          }
         ];
       }
       {

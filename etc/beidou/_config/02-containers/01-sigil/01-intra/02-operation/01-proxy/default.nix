@@ -66,13 +66,6 @@ in {
                         ];
 
                         sourceAddresses = let
-                          allowedContainers =
-                            (with containers.intra; [
-                              a4205b50-197a-40c8-8057-fe1394630e91 # automation/n8n       ->  automation/ollama
-                              fe616e36-c9d0-4ba9-8938-436e75ef0dc0 # sharing/runners      ->  automation/n8n
-                            ])
-                            |> map getULA;
-
                           allowedHosts =
                             (with radii.site; [
                               albedo
@@ -80,7 +73,7 @@ in {
                             ])
                             |> map (h: h.hostAddress);
                         in
-                          allowedContainers ++ allowedHosts;
+                          allowedHosts;
                       }
                       {
                         inherit destinationAddresses;
@@ -93,18 +86,13 @@ in {
                         ];
 
                         sourceAddresses = let
-                          allowedContainers =
-                            (with containers.intra; [
-                              a4205b50-197a-40c8-8057-fe1394630e91 # automation/n8n       ->  automation/connections
-                            ])
-                            |> map getULA;
                           allowedHosts =
                             (with radii.site; [
                               albedo
                             ])
                             |> map (h: h.hostAddress);
                         in
-                          allowedContainers ++ allowedHosts;
+                          allowedHosts;
                       }
                       {
                         inherit destinationAddresses;
@@ -117,12 +105,6 @@ in {
                         ];
 
                         sourceAddresses = let
-                          allowedContainers =
-                            (with containers.intra; [
-                              a4205b50-197a-40c8-8057-fe1394630e91 # automation/n8n       ->  automation/ollama
-                            ])
-                            |> map getULA;
-
                           allowedHosts =
                             (with radii.site; [
                               albedo
@@ -130,7 +112,7 @@ in {
                             ])
                             |> map (h: h.hostAddress);
                         in
-                          allowedContainers ++ allowedHosts;
+                          allowedHosts;
                       }
                     ];
                 };
