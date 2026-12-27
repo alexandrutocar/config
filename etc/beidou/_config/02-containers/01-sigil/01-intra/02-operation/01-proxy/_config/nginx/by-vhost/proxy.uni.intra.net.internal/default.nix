@@ -49,7 +49,6 @@ in {
 
           listen ${url.mkInterface (sigil.self |> getULA) 8443} ssl default_server;
 
-          allow ${sigil.containers.intra.a4205b50-197a-40c8-8057-fe1394630e91 |> getULA |> ip.toCIDR};
           allow ${radii.site.albedo.hostAddress |> ip.toCIDR};
           deny all;
 
@@ -99,7 +98,7 @@ in {
           ];
 
           locations = {
-            "/proxy.pac" = let
+            "= /proxy.pac" = let
               pac = pkgs.writeText "proxy.pac" ''
                 function FindProxyForURL(url, host) {
                   if (dnsDomainIs(host, ".uni-bonn.de") || host === "altklausuren.fachschaft.info") return "HTTPS ${serverName}:8443";

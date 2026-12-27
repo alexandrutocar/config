@@ -25,6 +25,11 @@ in
       repo = "web";
       rev = "89a20add639167878246fd2aab700701b3b50a6c";
       hash = "sha256-ppjWdDwgyzSYDgMIm1rqwZh9pOXT21ogU8c7kv0s994=";
+
+      # ────────────────────────────────────────────────────────────────────────
+      # NOTE: Requests to /archive are behind auth-wall.
+      # ────────────────────────────────────────────────────────────────────────
+      forceFetchGit = true;
     };
 
     env = {
