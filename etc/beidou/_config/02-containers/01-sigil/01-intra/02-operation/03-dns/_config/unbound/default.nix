@@ -225,36 +225,6 @@ in {
               }
             ];
           })
-          (pkgs.custom.writeAuthZone "porti.net.internal" {
-            AAAA = with target.proxy; [
-              _main
-            ];
-
-            SOA = {
-              nameServer = "beidou.ns.porti.net.internal.";
-              minimum = 86400;
-              serial = 2026121801;
-              retry = 1800;
-              expire = 604800;
-              refresh = 3600;
-              adminEmail = "noc@beidou.ns.porti.net.internal";
-            };
-
-            NS = ["beidou.ns.porti.net.internal."];
-
-            subdomains = let
-              AAAA = with target.proxy; [
-                _main
-              ];
-            in
-              mkMerge [
-                {
-                  "beidou.ns" = {
-                    inherit AAAA;
-                  };
-                }
-              ];
-          })
         ];
 
         # Control socket is used

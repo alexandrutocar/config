@@ -8,10 +8,6 @@
         name = "intra.net";
         path = ./certs/anchor/intra.net.pem;
       }
-      {
-        name = "porti.net";
-        path = ./certs/anchor/porti.net.pem;
-      }
     ];
     server = [
       {
@@ -36,10 +32,6 @@
             path = ./certs/server/intra.net.internal/proxy.uni.intra.net.internal.pem;
           }
         ];
-      }
-      {
-        name = "porti.net.internal";
-        path = ./certs/server/porti.net.internal.pem;
       }
     ];
   };
