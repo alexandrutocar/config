@@ -17,6 +17,7 @@ in {
   # UNFREE ALLOWLIST
   # ----------------
   nixpkgs.config.allowUnfreePredicate = let
+    inherit (config.services.sigil.settings.containers.intra.c470d575-3b3e-4ac9-8ffd-dd56e196f660.evaluation.config.services) inngest;
     inherit (config.services.sigil.settings.containers.intra.d86c8e1c-2bcd-4d2f-a3b2-7962afc28a51.evaluation.config.services) ollama;
     inherit (config.hardware) nvidia;
   in let
@@ -26,6 +27,7 @@ in {
 
     allowedPackages = map getName (
       config.boot.extraModulePackages # nvidia-kernel-modules
+      ++ optionals inngest.enable [inngest.package]
       ++ optionals nvidia.enabled [nvidia.package]
     );
   in let
