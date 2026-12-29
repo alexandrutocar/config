@@ -5,7 +5,7 @@
   lib,
   ...
 }: let
-  inherit (lib.extra) ip;
+  inherit (lib.extra) ip url;
   inherit (lib.extra.cs.systemd) mkSetCredentialEncrypted;
   inherit (lib.meta) getExe;
   inherit (lib.extra.sigil) getULA;
@@ -16,7 +16,17 @@ in {
 
       settings = {
         host = sigil.self |> getULA |> ip.toURIHost;
-        port = 8080;
+      };
+
+      environment = let
+        serverDomain = "inngest.intra.net.internal";
+      in {
+        INNGEST_BASE_URL = url.mkOrigin "https" serverDomain null;
+        INNGEST_CONNECT_GATEWAY_URL = url.mkURL {
+          scheme = "wss";
+          host = serverDomain;
+          path = ["v0" "connect"];
+        };
       };
     };
   };

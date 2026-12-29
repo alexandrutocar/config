@@ -16,6 +16,10 @@
 
         children = [
           {
+            name = "inngest.intra.net.internal";
+            path = ./certs/server/intra.net.internal/inngest.pem;
+          }
+          {
             name = "ollama.intra.net.internal";
             path = ./certs/server/intra.net.internal/ollama.pem;
           }
