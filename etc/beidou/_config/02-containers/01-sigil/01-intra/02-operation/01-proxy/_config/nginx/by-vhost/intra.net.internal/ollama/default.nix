@@ -28,15 +28,12 @@ in {
     SetCredentialEncrypted = mkSetCredentialEncrypted {
       # cat /tmp/ollama.intra.net.internal-key.pem | systemd-creds encrypt --with-key=host --name=ollama.intra.net.internal-key.pem - -
       "ollama.intra.net.internal-key.pem" = ''
-        Whxqht+dQJax1aZeCGLxmiAAAAABAAAADAAAABAAAABV2iHGc9UDiYNvbZYAAAAAH4zBijgnbC2DxY1
-        mMlzc/FUMD96hLHlscnoGUAydb6H2uZOym7yfsurH4/GY/Il4LpyE/x27A+ijtYXc/nNdYx6RpIaxTr
-        RCQfwoUxqjBSlA+rWoWwRQXqqzMBIbJbPQeIgFc1/wpOGcS/FkhMZU3CMlIaxNZDjsg17/NYQB80Ui2
-        PLGKGNAMSx526wTCfQM9nYxEo2InvzmCpnAklRg2I4Gk3+eSapvpU28EParHxvlYgaseS7vCqD8MahP
-        u7E+qlCbdF+qZG80epGnh0y8r3TWBKYFFetlhbPwy5wKs15N+gJit+hgTJLR3E3VMeL2SNyui8nLfzV
-        k0/XVn77hH/xkpTNkkwB4GQu/pqTf7xmvxuM34ngGTytOFcYqz3JY0Yj8P71zfyh36YVzqSsED5MTKA
-        oIMvRjt8oIW6QKTYBpaGsuCh/c9m3qBXptMKpZfJDtev4b3l7oGWayuGu/m0rOcb9cnNF5bp+TNJbkq
-        f8pz1BfDKI2Ur8iDfI/HdfdBf/aPAPcPoflzplGBIo5LvinN+YPpHjlJ6Fc6GiSAeuHJNK0dddcNRHe
-        /nDYRpAnbqcja6OeWaA=
+        Whxqht+dQJax1aZeCGLxmiAAAAABAAAADAAAABAAAAB8qSPeBgH0u0ax3NcAAAAAVMYRvwzntNCoy2Y
+        R1utViMTzxxkrE8ByYSjz7dlElmb2nlHZGHWkvt7kOFqJY41zD6rtYtwxDbCOFQxnSmsrC3fop00b2Z
+        1EHg5gCViyZCPcVYZyIWgJ3B8MhPMjhf9Kb3GHlRsDe3P0JpB0D/ZPZEe1BDx5lMg0mvBJ1B5w3x+0i
+        TcD7kkgyca8P4eRI+eiaD8+MxF5wLV+3TnG4tegBDE6H1nUr3YzkXgpMPZNWYopdWcJdLWBgThtGZtm
+        mlW287ze2o1K7/Ivs9dU2EY9JmCnajOQ3gXOiJx9Fn+dt59DFZECRrMyAJeyFk2M/oVpu44O6Wg/dFS
+        FvOyMd3prF2U+8UMJeFaRxfkWk5Hw5j65bEsCShWqw4vuAKUQV8tDPGSTXrPXv4YOyt0=
       '';
     };
   };
