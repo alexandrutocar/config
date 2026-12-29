@@ -1,5 +1,5 @@
 {
-    "CN": "proxy.uni.intra.net.internal",
+    "CN": "ollama.intra.net.internal",
     "key": {
         "algo": "ecdsa",
         "size": 256
@@ -10,6 +10,6 @@
         }
     ],
     "hosts": [
-        "proxy.uni.intra.net.internal"
+        "ollama.intra.net.internal"
     ]
 }

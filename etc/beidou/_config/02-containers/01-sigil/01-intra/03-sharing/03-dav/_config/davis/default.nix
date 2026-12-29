@@ -4,7 +4,7 @@
   lib,
   ...
 }: let
-  inherit (lib.extra) ip url;
+  inherit (lib.extra) ip;
   inherit (lib.extra.cs.systemd) mkSetCredentialEncrypted;
   inherit (lib.extra.sigil) getULA;
 in {
@@ -46,15 +46,6 @@ in {
         APP_ENV = "prod";
         APP_SECRET.cred = "app-secret";
         APP_TIMEZONE = "Europe/Berlin";
-
-        # Auth
-        # ----
-        AUTH_METHOD = "LDAP";
-        LDAP_AUTH_URL = url.mkOrigin "ldap" (sigil.containers.intra.c38a828e-58a7-49af-894d-ba02f936d211 |> getULA) 3890;
-        LDAP_DN_PATTERN = "uid=%u,ou=people,dc=intra,dc=net,dc=internal";
-        LDAP_MAIL_ATTRIBUTE = "mail";
-        LDAP_AUTH_USER_AUTOCREATE = "true";
-        LDAP_CERTIFICATE_CHECKING_STRATEGY = "try";
 
         # Storage
         # -------

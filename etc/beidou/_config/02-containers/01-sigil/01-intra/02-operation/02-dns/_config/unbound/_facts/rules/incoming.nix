@@ -9,7 +9,7 @@
 in let
   allowedContainers =
     (with containers.intra; [
-      b6cab864-64cc-454d-8647-30348af279da # automation/connections
+      b6cab864-64cc-454d-8647-30348af279da # sharing/connections
       fe616e36-c9d0-4ba9-8938-436e75ef0dc0 # sharing/runners
     ])
     |> map getULA;

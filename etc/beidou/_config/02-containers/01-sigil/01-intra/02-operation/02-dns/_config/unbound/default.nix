@@ -135,7 +135,7 @@ in {
             SOA = {
               nameServer = "beidou.ns.intra.net.internal.";
               minimum = 86400;
-              serial = 2026122601;
+              serial = 2026122901;
               retry = 1800;
               expire = 604800;
               refresh = 3600;
@@ -156,16 +156,10 @@ in {
                   };
                 }
                 {
-                  "directory" = {
+                  "ollama" = {
                     inherit AAAA;
                   };
-                  "ollama.ai" = {
-                    inherit AAAA;
-                  };
-                  "pocket-id" = {
-                    inherit AAAA;
-                  };
-                  "proxy.uni" = {
+                  "proxy" = {
                     inherit AAAA;
                   };
                 }

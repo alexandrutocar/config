@@ -9,8 +9,8 @@
   inherit (lib.extra.sigil) getULA;
 in let
   extraConfig = ''
-    access_log /var/log/nginx/ollama.ai.intra.net.internal.access.log analytics;
-    error_log /var/log/nginx/ollama.ai.intra.net.internal.error.log;
+    access_log /var/log/nginx/${serverName}.access.log analytics;
+    error_log /var/log/nginx/${serverName}.error.log;
     client_max_body_size 0;
   '';
 
@@ -18,28 +18,31 @@ in let
 
   onlySSL = true;
 
-  serverName = "ollama.ai.intra.net.internal";
+  serverName = "ollama.intra.net.internal";
 
-  sslCertificate = "${pkgs.certs}/etc/ssl/server/intra.net.internal/ollama.ai.intra.net.internal.pem";
+  sslCertificate = "${pkgs.certs}/etc/ssl/server/intra.net.internal/ollama.intra.net.internal.pem";
 
-  sslCertificateKey = "${credentialsDirectory "nginx"}/ollama.ai.intra.net.internal-key.pem";
+  sslCertificateKey = "${credentialsDirectory "nginx"}/ollama.intra.net.internal-key.pem";
 in {
   systemd.services.nginx.serviceConfig = {
     SetCredentialEncrypted = mkSetCredentialEncrypted {
-      # cat /tmp/ollama.ai.intra.net.internal-key.pem | systemd-creds encrypt --with-key=host --name=ollama.ai.intra.net.internal-key.pem - -
-      "ollama.ai.intra.net.internal-key.pem" = ''
-        Whxqht+dQJax1aZeCGLxmiAAAAABAAAADAAAABAAAADSKgKtNQnXdCTp5JkAAAAAYUNA6sgCLOr12yV
-        Q5aPBeCb5oi9a0CJUE0m5eJS+qHDi8Mh73xEC9qbA0M3ei1a2tq9QERreOiTJ6YA179QryGrWa+eL4c
-        /O1nwp1yKTjVX5znlzo2TV+QaYyQb14HVyOmAVisl3x/ptWpVOUcUuBZO3EG/EADtnRE0YNE/rTtAsi
-        0NpDc2ctH6JiKWFXF09bHXrPtGy3H3EQRcPx1ToF04+penwygdqs1MWkFmd/wHnFuXYLEZ0KMuU25rz
-        /qGRZQ38ZmxpVPThSWIwKSPVN7m4uzlghSODIOkdhJHyFUzvc6B6wURaOFYiHcypJmKueI62GKH4nhr
-        ksdApEOWUG0ZvUQjbIYwB50go9buIH4CjRX+HqshEluIolyNWV9Gyw2FdlR4THFPZ+bE=
+      # cat /tmp/ollama.intra.net.internal-key.pem | systemd-creds encrypt --with-key=host --name=ollama.intra.net.internal-key.pem - -
+      "ollama.intra.net.internal-key.pem" = ''
+        Whxqht+dQJax1aZeCGLxmiAAAAABAAAADAAAABAAAABV2iHGc9UDiYNvbZYAAAAAH4zBijgnbC2DxY1
+        mMlzc/FUMD96hLHlscnoGUAydb6H2uZOym7yfsurH4/GY/Il4LpyE/x27A+ijtYXc/nNdYx6RpIaxTr
+        RCQfwoUxqjBSlA+rWoWwRQXqqzMBIbJbPQeIgFc1/wpOGcS/FkhMZU3CMlIaxNZDjsg17/NYQB80Ui2
+        PLGKGNAMSx526wTCfQM9nYxEo2InvzmCpnAklRg2I4Gk3+eSapvpU28EParHxvlYgaseS7vCqD8MahP
+        u7E+qlCbdF+qZG80epGnh0y8r3TWBKYFFetlhbPwy5wKs15N+gJit+hgTJLR3E3VMeL2SNyui8nLfzV
+        k0/XVn77hH/xkpTNkkwB4GQu/pqTf7xmvxuM34ngGTytOFcYqz3JY0Yj8P71zfyh36YVzqSsED5MTKA
+        oIMvRjt8oIW6QKTYBpaGsuCh/c9m3qBXptMKpZfJDtev4b3l7oGWayuGu/m0rOcb9cnNF5bp+TNJbkq
+        f8pz1BfDKI2Ur8iDfI/HdfdBf/aPAPcPoflzplGBIo5LvinN+YPpHjlJ6Fc6GiSAeuHJNK0dddcNRHe
+        /nDYRpAnbqcja6OeWaA=
       '';
     };
   };
 
   services.nginx.virtualHosts = {
-    "ollama.ai.intra.net.internal" = {
+    ${serverName} = {
       inherit extraConfig kTLS onlySSL serverName sslCertificate sslCertificateKey;
 
       listen = [

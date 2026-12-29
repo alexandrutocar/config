@@ -27,12 +27,12 @@ in {
     SetCredentialEncrypted = mkSetCredentialEncrypted {
       # cat /tmp/intra.net.internal-key.pem | systemd-creds encrypt --with-key=host --name=intra.net.internal-key.pem - -
       "intra.net.internal-key.pem" = ''
-        Whxqht+dQJax1aZeCGLxmiAAAAABAAAADAAAABAAAAAGBlPIxd1u6NawYfEAAAAAohZpS7LS+pwpv6p
-        6EQqiISQUChWEVOpqMU88q5x/drOWt+JAJnXVcZc+bqm9LO79eDR8y3gKeaTeUG4qtWlmOw5EJPSGHb
-        fw3CTN+D/HPFfDKXehE8tgmdFMNGDxqhZWTqZSrrhBMcYxcW6T+zkLeCTPv36vawfYSYyofKnOVvGia
-        SH/HVhPH65/UOQUoEH+fOYIzJU6qZPEuXER+I4iHA/bYPDr/aCjDSdTzQHehkPXukc5Aq0Qj6OebAW/
-        BUIiAn02cxIeuQYxgfjvH5zvQgeNmr/AYDea54deF/0w64/Ov4L70A0VpxDEM0Bi21tEJpLwyyv5tai
-        WJqYAzH9Z0WrPZ8LcU8Hr1BsOOH8mfCcYpFPBdTQpYK/0g427Cz0UlFX5
+        Whxqht+dQJax1aZeCGLxmiAAAAABAAAADAAAABAAAABCIIQJydYKpL+XaecAAAAA6SAom6f3HYitcwx
+        lpxe8+kSeQwr7jLxMqoVNafgODejgeyB8U5S3WQFxnegRQlrTQ5/ze7I/dwQMI3BGb9jUvmut5gKG3M
+        c0PkmIAxs7s1GfxYvYR16dbT5rwOpKXxD/f0k2FyJNc/S2mO5NHiDowbD1JgtT0d5JTQscolc3EQdx0
+        1Iiz0nN9cK2yh9MxdldZPa7SUrTvwTWr9OMVgc6b2LklcvYuDbl95tn4tVLleirDoeUNqYbwqoqKaER
+        3nNbAgR2zlA4gNLjvPK1nD0E/t3x397zB8XHKpbGSZjz4DIaquhutvu5lQi1c7Ezc6QhsaPDzmj82Ou
+        9x5Rq/HejqITOpf9wzbZsWyzVfUJK5tEfEzWj5wA6pqwe3DH4S77NcrPa
       '';
     };
   };
@@ -106,7 +106,7 @@ in {
         in let
           profile.path = mobileConfig.generate "intra.net.mobileconfig" {
             PayloadType = "Configuration";
-            PayloadUUID = "c6b8db95-7310-4ca5-a940-0f11ca14083e";
+            PayloadUUID = "660b4c2b-8e90-4d67-967d-b18d33fe5ed4";
 
             PayloadDisplayName = "intra.net®";
             PayloadDescription = "Anker-Zertifikat";
@@ -119,7 +119,7 @@ in {
             PayloadContent = [
               {
                 PayloadType = "com.apple.security.pem";
-                PayloadUUID = "9f431220-ef98-4e0c-a275-fd8188ce40fa";
+                PayloadUUID = "f3dd6b94-4174-407e-8222-647228cb3a04";
 
                 PayloadDisplayName = "Anker-Zertifikat";
                 PayloadDescription = "Konfiguriert den Anker-Zertifikat für Dienste im internen Netz.";

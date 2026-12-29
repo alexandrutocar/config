@@ -14,14 +14,14 @@ in {
       nginx = {
         serviceConfig = {
           SetCredentialEncrypted = mkSetCredentialEncrypted {
-            # cat /tmp/proxy.uni.intra.net.internal-key.pem | systemd-creds encrypt --with-key=host --name=proxy.uni.intra.net.internal-key.pem - -
-            "proxy.uni.intra.net.internal-key.pem" = ''
-              Whxqht+dQJax1aZeCGLxmiAAAAABAAAADAAAABAAAACz+k8o3zH8gNJXlqUAAAAA7873xXzKrTIL8fb
-              sb0T/FFG08oeL8569ErhjVV4Nsv9QbCBHzdAKjJ3P0DeiRbNhC4OIoX39ki2XXUleO3f7Qp+qi9wsbh
-              JqNHrXYu+OkwaAGnsWbpsdvlpR4+ydKnCGac9+PYUDtMUNkjT767P7FqkrD57BlWoyccr9688ZU84Wj
-              5LAvKLyEhsWPjR+ctWEjUt3cf5EBiBv18z5cQ/0yc7OQbyN2r5/8NHrrYqW8CEr8f/cOWquC2V15Kyy
-              9yiKkgqGmWuGcZertFqr0JDKbi5BLR7ZQjPOVAcLkOkYK+igcjMdaWcWaSua9RvREvDASsH76hPngUQ
-              kXofwb47YnbXIkiMqVcep+hyUDfJhTAVaMN1ioHFN08qAyUsF8EKA4sEOWFeYfJJC7sw=
+            # cat /tmp/proxy.intra.net.internal-key.pem | systemd-creds encrypt --with-key=host --name=proxy.intra.net.internal-key.pem - -
+            "proxy.intra.net.internal-key.pem" = ''
+              Whxqht+dQJax1aZeCGLxmiAAAAABAAAADAAAABAAAABSaWgR9Yi2W1HAMPUAAAAAR7j1cA9af8ksTyW
+              e5gQ9WkadbAgsaAPGO8iyJT6buOJLoYJGuE6wlM2CH+poXga4Y1tghVh3kFJEuXjnki7WcMu2ZkZFYJ
+              j0Ck5tCx2d5BBD9QxyVHeKDY2/eD6w2kHa/7lXLf/bTGWUwkiBSFl451fM5DTxflgILXdVz+R3ZkkJP
+              kLN1fKE2GCnb9o27HF6929a2vdF2VAquPAtIW+q77WPaadpLGUoAkeKOs424AOw+hDb+frrXwjhOwpx
+              Rry42QpHXpN9eT1X9gzgNCGSPCu7RDwTlnmUkT6wZU3UHb+SaNq4EGRHIEc/FiGY/kxGFLmDh/AFx4r
+              yvVWmHGVEwc24Fc9aOvX/oSZJg6tC8wOrVM7kkXizH4W7+KZLUCplcEChSthN41vqKYw=
             '';
           };
         };
@@ -31,11 +31,11 @@ in {
 
   services = {
     nginx = let
-      serverName = "proxy.uni.intra.net.internal";
+      serverName = "proxy.intra.net.internal";
 
-      sslCertificate = "${pkgs.certs}/etc/ssl/server/intra.net.internal/proxy.uni.intra.net.internal.pem";
+      sslCertificate = "${pkgs.certs}/etc/ssl/server/intra.net.internal/proxy.intra.net.internal.pem";
 
-      sslCertificateKey = "${credentialsDirectory "nginx"}/proxy.uni.intra.net.internal-key.pem";
+      sslCertificateKey = "${credentialsDirectory "nginx"}/proxy.intra.net.internal-key.pem";
     in {
       streamConfig = let
         target = sigil.containers.intra.b6cab864-64cc-454d-8647-30348af279da;
@@ -78,8 +78,8 @@ in {
 
       virtualHosts = let
         extraConfig = ''
-          access_log /var/log/nginx/proxy.uni.intra.net.internal.access.log analytics;
-          error_log /var/log/nginx/proxy.uni.intra.net.internal.error.log;
+          access_log /var/log/nginx/${serverName}.access.log analytics;
+          error_log /var/log/nginx/${serverName}.error.log;
         '';
 
         kTLS = true;
