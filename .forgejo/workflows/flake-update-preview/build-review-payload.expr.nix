@@ -29,7 +29,7 @@
 #              its features
 #   unlocated  names in use that couldn't be traced to an input file
 #
-# The payload's prev/next fields are what the n8n workflow reads; they are
+# The payload's prev/next fields are what the workflow reads; they are
 # unrelated to the phase names.
 #
 # Only builtins are used, so no nixpkgs has to be fetched.
