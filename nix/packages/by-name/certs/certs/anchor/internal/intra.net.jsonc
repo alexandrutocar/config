@@ -1,0 +1,12 @@
+{
+    "CN": "intra.net®",
+    "key": {
+        "algo": "ecdsa",
+        "size": 521
+    },
+    "names": [
+        {
+            "O": "intra.net®"
+        }
+    ]
+}

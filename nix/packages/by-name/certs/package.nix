@@ -6,11 +6,7 @@
     anchor = [
       {
         name = "intra.net";
-        path = ./certs/anchor/intra.net.pem;
-      }
-      {
-        name = "porti.net";
-        path = ./certs/anchor/porti.net.pem;
+        path = ./certs/anchor/internal/intra.net.pem;
       }
     ];
     server = [
@@ -20,26 +16,18 @@
 
         children = [
           {
-            name = "directory.intra.net.internal";
-            path = ./certs/server/intra.net.internal/directory.intra.net.internal.pem;
+            name = "inngest.intra.net.internal";
+            path = ./certs/server/intra.net.internal/inngest.pem;
           }
           {
-            name = "ollama.ai.intra.net.internal";
-            path = ./certs/server/intra.net.internal/ollama.ai.intra.net.internal.pem;
+            name = "ollama.intra.net.internal";
+            path = ./certs/server/intra.net.internal/ollama.pem;
           }
           {
-            name = "pocket-id.intra.net.internal";
-            path = ./certs/server/intra.net.internal/pocket-id.intra.net.internal.pem;
-          }
-          {
-            name = "proxy.uni.intra.net.internal";
-            path = ./certs/server/intra.net.internal/proxy.uni.intra.net.internal.pem;
+            name = "proxy.intra.net.internal";
+            path = ./certs/server/intra.net.internal/proxy.pem;
           }
         ];
-      }
-      {
-        name = "porti.net.internal";
-        path = ./certs/server/porti.net.internal.pem;
       }
     ];
   };

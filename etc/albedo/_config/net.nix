@@ -30,6 +30,5 @@ in {
   # -----------
   security.pki.certificateFiles = [
     "${pkgs.certs}/etc/ssl/anchor/intra.net.pem"
-    "${pkgs.certs}/etc/ssl/anchor/porti.net.pem"
   ];
 }
