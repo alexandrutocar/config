@@ -122,19 +122,20 @@
     }
   ];
 
-  wrongCases = concatMap (case: let
-    found = failures case.modules;
-    right =
-      if case.expect == null
-      then found == []
-      else any (hasInfix case.expect) found;
-  in
-    optional (!right) "${case.name}: expected ${
-      if case.expect == null
-      then "no message"
-      else "a message with \"${case.expect}\""
-    }, got ${builtins.toJSON found}")
-  cases;
+  wrongCases =
+    concatMap (case: let
+      found = failures case.modules;
+      right =
+        if case.expect == null
+        then found == []
+        else any (hasInfix case.expect) found;
+    in
+      optional (!right) "${case.name}: expected ${
+        if case.expect == null
+        then "no message"
+        else "a message with \"${case.expect}\""
+      }, got ${builtins.toJSON found}")
+    cases;
 
   # STALE THRESHOLD
   # ---------------

@@ -43,7 +43,8 @@
   part ? "core",
   target ? null,
 }:
-assert builtins.elem part ["core" "options"]; let
+assert builtins.elem part ["core" "options"];
+let
   system = flake.nixosConfigurations.${host};
   lib = system.lib or system.pkgs.lib;
 
@@ -74,10 +75,10 @@ assert builtins.elem part ["core" "options"]; let
   lock = builtins.fromJSON (builtins.readFile "${flake.outPath}/flake.lock");
 
   nodeByNarHash = builtins.listToAttrs (concatMap (name: let
-    locked = lock.nodes.${name}.locked or {};
-  in
-    lib.optional (locked ? narHash) (lib.nameValuePair locked.narHash name))
-  (attrNames lock.nodes));
+      locked = lock.nodes.${name}.locked or {};
+    in
+      lib.optional (locked ? narHash) (lib.nameValuePair locked.narHash name))
+    (attrNames lock.nodes));
 
   inputsOf = depth: inputs:
     concatMap (name: let
@@ -93,9 +94,9 @@ assert builtins.elem part ["core" "options"]; let
     (attrNames inputs);
 
   sources = builtins.listToAttrs (concatMap (input:
-    lib.optional (input.narHash != null && hasAttr input.narHash nodeByNarHash)
-    (lib.nameValuePair input.path nodeByNarHash.${input.narHash}))
-  (inputsOf 3 flake.inputs));
+      lib.optional (input.narHash != null && hasAttr input.narHash nodeByNarHash)
+      (lib.nameValuePair input.path nodeByNarHash.${input.narHash}))
+    (inputsOf 3 flake.inputs));
 
   # { node, file } for a file inside an input, "self" for anything else in
   # the store, null for files outside it (e.g. <unknown-file>) and for no

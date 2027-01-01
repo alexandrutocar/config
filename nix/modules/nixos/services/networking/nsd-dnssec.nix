@@ -359,12 +359,12 @@ in {
                       checkedInputs = pkgs.runCommandLocal "nsd-dnssec-inputs" {} ''
                         ${concatMapStringsSep "\n" (z: "${checkzone} ${escapeShellArgs [(normalizeZone z.name) z.zonefile]}") (filter (z: hasPrefix builtins.storeDir z.zonefile) cfg.settings.zone)}
                         ${concatMapStringsSep "\n" (z:
-                          "${getExe pkgs.nsd-dnssec-ksk} verify "
-                          + escapeShellArgs (["--zone" (normalizeZone z.name)]
-                            ++ concatMap (k: ["--ksk" k]) z.ksk
-                            ++ concatMap (k: ["--zsk" k.public]) z.key
-                            ++ ["${z.signed-keysets}"]))
-                        (filter offline cfg.settings.zone)}
+                            "${getExe pkgs.nsd-dnssec-ksk} verify "
+                            + escapeShellArgs (["--zone" (normalizeZone z.name)]
+                              ++ concatMap (k: ["--ksk" k]) z.ksk
+                              ++ concatMap (k: ["--zsk" k.public]) z.key
+                              ++ ["${z.signed-keysets}"]))
+                          (filter offline cfg.settings.zone)}
                         touch $out
                       '';
                     in
@@ -512,31 +512,31 @@ in {
                           }
 
                           ${concatLines (map (z:
-                            "sign_zone "
-                            + escapeShellArgs ([
-                                z.name
-                                (normalizeZone z.name)
-                                z.zonefile
-                                (get z "keys-dir")
-                                (get z "algorithm")
-                                (toString (get z "signature-validity"))
-                                (flag (get z "nsec3"))
-                                (flag (get z "zonemd"))
-                                (flag (get z "cds"))
-                                (flag (get z "generate-keys"))
-                                (
-                                  if offline z
-                                  then "${z.signed-keysets}"
-                                  else ""
-                                )
-                                (
-                                  if offline z
-                                  then "${trustAnchors z}"
-                                  else ""
-                                )
-                              ]
-                              ++ concatMap (k: [(credName k.private) k.public (flag k.sign-unpublished)]) z.key))
-                          cfg.settings.zone)}
+                              "sign_zone "
+                              + escapeShellArgs ([
+                                  z.name
+                                  (normalizeZone z.name)
+                                  z.zonefile
+                                  (get z "keys-dir")
+                                  (get z "algorithm")
+                                  (toString (get z "signature-validity"))
+                                  (flag (get z "nsec3"))
+                                  (flag (get z "zonemd"))
+                                  (flag (get z "cds"))
+                                  (flag (get z "generate-keys"))
+                                  (
+                                    if offline z
+                                    then "${z.signed-keysets}"
+                                    else ""
+                                  )
+                                  (
+                                    if offline z
+                                    then "${trustAnchors z}"
+                                    else ""
+                                  )
+                                ]
+                                ++ concatMap (k: [(credName k.private) k.public (flag k.sign-unpublished)]) z.key))
+                            cfg.settings.zone)}
                         '';
                       };
                   in

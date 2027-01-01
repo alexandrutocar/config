@@ -271,11 +271,12 @@ in let
     * - Throws if n is not an integer.
     */
     pow2 = let
-      table = genList (n:
-        if n == 0
-        then 1
-        else 2 * elemAt table (n - 1))
-      63;
+      table =
+        genList (n:
+          if n == 0
+          then 1
+          else 2 * elemAt table (n - 1))
+        63;
     in
       n: elemAt table n;
 
