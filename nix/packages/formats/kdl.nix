@@ -72,16 +72,12 @@ in
           description = "KDL value without type annotation";
           descriptionClass = "noun";
 
-          inherit
-            (nullOr (oneOf [
-              str
-              bool
-              number
-              path
-            ]))
-            check
-            merge
-            ;
+          inherit (nullOr (oneOf [
+            str
+            bool
+            number
+            path
+          ])) check merge;
         };
 
         kdlTypedValue = lib.mkOptionType {

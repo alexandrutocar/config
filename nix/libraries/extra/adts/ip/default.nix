@@ -1224,15 +1224,16 @@ final: super: {scope}: let
         if bit < len || _embedding.isU bit || i >= 32
         then null
         else i;
-      bits = genList (bit: let
-        i = indexAt bit;
-      in
-        if bit < len
-        then elemAt pbits bit
-        else if i == null
-        then 0
-        else elemAt v4bits i)
-      w6.totalBits;
+      bits =
+        genList (bit: let
+          i = indexAt bit;
+        in
+          if bit < len
+          then elemAt pbits bit
+          else if i == null
+          then 0
+          else elemAt v4bits i)
+        w6.totalBits;
       ws = w6.fromBits bits;
     in
       _caseOf {

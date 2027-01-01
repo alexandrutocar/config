@@ -83,18 +83,19 @@
   # Ports as a Nix value to paste into openPorts, runs as ranges:
   # [ 50011 [ 50013 50015 ] ].
   showPorts = ports: let
-    runs = foldl' (acc: port:
-      if acc != [] && (last acc).to + 1 == port
-      then init acc ++ [(last acc // {to = port;})]
-      else
-        acc
-        ++ [
-          {
-            from = port;
-            to = port;
-          }
-        ]) []
-    (sort builtins.lessThan (unique ports));
+    runs =
+      foldl' (acc: port:
+        if acc != [] && (last acc).to + 1 == port
+        then init acc ++ [(last acc // {to = port;})]
+        else
+          acc
+          ++ [
+            {
+              from = port;
+              to = port;
+            }
+          ]) []
+      (sort builtins.lessThan (unique ports));
 
     showRun = run:
       if run.from == run.to
@@ -141,63 +142,64 @@
   in {
     inherit hosts;
     self = me;
-    peers = mapAttrs (_: peer:
-      peer
-      // {
-        # This host's port for the tunnel to `peer`; null = any port.
-        listenPort = portOf me peer;
-        # The port of `peer`'s endpoints for this host; null for a spoke.
-        endpointPort = portOf peer me;
-        # `peer`'s endpoints this host can reach; empty for a spoke.
-        candidates =
-          if isHub peer
-          then candidatesFor me peer
-          else [];
+    peers =
+      mapAttrs (_: peer:
+        peer
+        // {
+          # This host's port for the tunnel to `peer`; null = any port.
+          listenPort = portOf me peer;
+          # The port of `peer`'s endpoints for this host; null for a spoke.
+          endpointPort = portOf peer me;
+          # `peer`'s endpoints this host can reach; empty for a spoke.
+          candidates =
+            if isHub peer
+            then candidatesFor me peer
+            else [];
 
-        # The tunnel's interface, and both ends' link-local addresses.
-        interface = interfaceOf peer;
-        linkLocal = {
-          self = linkLocalOf me;
-          peer = linkLocalOf peer;
-        };
+          # The tunnel's interface, and both ends' link-local addresses.
+          interface = interfaceOf peer;
+          linkLocal = {
+            self = linkLocalOf me;
+            peer = linkLocalOf peer;
+          };
 
-        # What the tunnel sends to and accepts from `peer`. Towards a hub
-        # anything, since routes through it lead anywhere; from a spoke only
-        # what it owns, plus its link-local address and babel's group for
-        # routing (devices run no babel).
-        allowedIPs =
-          if isHub peer
-          then [anywhere]
-          else
-            peer.ownedNetworks
-            ++ optionals (peer.kind == "nixos") [
-              (ip.address.singleHostRoute (linkLocalOf peer))
-              babelGroup
-            ];
+          # What the tunnel sends to and accepts from `peer`. Towards a hub
+          # anything, since routes through it lead anywhere; from a spoke only
+          # what it owns, plus its link-local address and babel's group for
+          # routing (devices run no babel).
+          allowedIPs =
+            if isHub peer
+            then [anywhere]
+            else
+              peer.ownedNetworks
+              ++ optionals (peer.kind == "nixos") [
+                (ip.address.singleHostRoute (linkLocalOf peer))
+                babelGroup
+              ];
 
-        # The routes babeld accepts from `peer`: from a hub, any network of
-        # the site but this host's own; from a spoke, only what it owns.
-        # Devices run no babel, so nothing comes from them.
-        acceptedNetworks =
-          if peer.kind != "nixos"
-          then []
-          else if isHub peer
-          then
-            attrValues hosts
-            |> filter (host: host.name != me.name)
-            |> concatMap (host: host.ownedNetworks)
-          else peer.ownedNetworks;
+          # The routes babeld accepts from `peer`: from a hub, any network of
+          # the site but this host's own; from a spoke, only what it owns.
+          # Devices run no babel, so nothing comes from them.
+          acceptedNetworks =
+            if peer.kind != "nixos"
+            then []
+            else if isHub peer
+            then
+              attrValues hosts
+              |> filter (host: host.name != me.name)
+              |> concatMap (host: host.ownedNetworks)
+            else peer.ownedNetworks;
 
-        # Where the tunnel starts: the first endpoint this host can reach,
-        # or null for a spoke (it roams; the hub learns where it is).
-        endpoint = let
-          reachable = candidatesFor me peer;
-        in
-          if isHub peer && reachable != [] && portOf peer me != null
-          then endpointText (head reachable) (portOf peer me)
-          else null;
-      })
-    (filterAttrs (_: connects) hosts);
+          # Where the tunnel starts: the first endpoint this host can reach,
+          # or null for a spoke (it roams; the hub learns where it is).
+          endpoint = let
+            reachable = candidatesFor me peer;
+          in
+            if isHub peer && reachable != [] && portOf peer me != null
+            then endpointText (head reachable) (portOf peer me)
+            else null;
+        })
+      (filterAttrs (_: connects) hosts);
   };
 
   # DEVICE TUNNELS
@@ -283,13 +285,14 @@
 
     # Owned networks of different hosts must not share an address: each
     # range has exactly one owner, who validates where it comes from.
-    owned = concatMap (host:
-      map (network: {
-        inherit (host) name;
-        inherit network;
-      })
-      host.ownedNetworks)
-    hosts;
+    owned =
+      concatMap (host:
+        map (network: {
+          inherit (host) name;
+          inherit network;
+        })
+        host.ownedNetworks)
+      hosts;
     overlaps =
       owned
       |> imap0 (index: a:

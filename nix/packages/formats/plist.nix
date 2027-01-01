@@ -5,7 +5,9 @@
 }: let
   inherit (lib.types) attrsOf bool float int listOf nullOr oneOf path plistData str;
 in
-  {escape ? true}: {
+  {
+    escape ? true,
+  }: {
     type = let
       valueType =
         nullOr (oneOf [

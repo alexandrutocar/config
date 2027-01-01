@@ -23,7 +23,9 @@
 #
 # Attribute order is not preserved (Nix attrsets are sorted); where order
 # is semantically relevant (auth rounds), set the `round` key explicitly.
-{listSeparator ? ","}: let
+{
+  listSeparator ? ",",
+}: let
   inherit
     (lib)
     any

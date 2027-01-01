@@ -15,7 +15,9 @@ in
     Value
       : The value to be converted to Plist
     */
-    toPlist = {escape ? true}: v: let
+    toPlist = {
+      escape ? true,
+    }: v: let
       expr = ind: x:
         if x == null
         then ""
